@@ -130,6 +130,8 @@ static void V_UpdateEnvironmentLighting(viewDef_t *view, bool world) {
     view->terrainLight = (environLight_t){0};
     view->entityLight = (environLight_t){0};
     V_UpdateSceneFog(view, world);
+    gameCamera_t usual;
+    if (world && CL_GameDefaultCamera(&usual)) V_ZoomSceneFog(view, usual.distance);
     V_UpdateSceneWaterColor(view, world);
     view->minimapWorld = (rect_t){0};
     if (world && *cl.configstrings[CS_MINIMAP_WORLD] && strcmp(cl.configstrings[CS_MINIMAP_WORLD], "default")) {

@@ -113,6 +113,17 @@ planar eye depth, `1 / gl_FragCoord.w`. Multiplying by window depth made the res
 toward an opaque fog colour would draw the whole quad in it. `MODEL_GEO_UNSHADED` controls lighting only; environmental fog is applied after that lighting
 branch, so `Unshaded` no longer accidentally means `Unfogged`.
 
+## The player's zoom
+
+Maps set their fog for a game camera at 1650. The wheel goes out to 3000 here, which 1.29.2 does not offer: on Undead03,
+whose fog runs from 1500 to 3000, the whole base lay in it. `V_ZoomSceneFog` (`client/cl_scene_fog.c`) moves the range
+back by as much as the player zoomed out past the usual distance (`CL_GameDefaultCamera`), and thins an exponential
+fog's density by the same proportion. At the usual distance and closer nothing changes.
+
+It follows only a distance that the player asked for (`cl.zoom`), or the one that a game starts or is loaded with. A
+cutscene, and a script that sets a greater distance later, keep the fog where the map put it, as measured above. Tests:
+`client_view.scene_fog_follows_the_players_zoom_out` and `client_view.exponential_scene_fog_thins_with_the_zoom`.
+
 ## Exponential styles in 1.29.2
 
 `tools/parity/probes/fog-exp.j` draws red fog over flat ground from a fixed camera, one scene every 2 s: none, linear

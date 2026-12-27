@@ -98,6 +98,7 @@ struct client_state {
     struct { uint8_t hp, mana, has_mana, valid; } ui_entity_stats[MAX_CLIENT_ENTITIES];
     handle_t layout[MAX_LAYOUT_LAYERS];
     viewDef_t viewDef;
+    float zoom; /* the camera distance the player asked for last, or the one the game began with */
     wc3WeatherEffect_t weather_effects[MAX_WEATHER_EFFECTS];
     uint32_t num_weather_effects;
     lightningEffect_t lightning_effects[MAX_LIGHTNING_EFFECTS];
@@ -248,6 +249,7 @@ void CON_KeyEvent(int key, bool down);
 
 // cl_scene_fog.c
 void V_UpdateSceneFog(viewDef_t *view, bool world);
+void V_ZoomSceneFog(viewDef_t *view, float usual);
 
 // cl_view.c
 void Matrix4_getCameraMatrix(mat4_t *output);

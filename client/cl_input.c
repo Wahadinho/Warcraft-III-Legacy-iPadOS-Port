@@ -3067,7 +3067,8 @@ static void CL_ApplyPlayerZoom(float dist, bool block_over_ui) {
     }
     if (max_dist > min_dist)
         dist = MAX(min_dist, MIN(max_dist, dist));
-    CL_SendView(cl.viewDef.camerastate[0].viewangles, MAX(0, dist));
+    cl.zoom = MAX(0, dist);
+    CL_SendView(cl.viewDef.camerastate[0].viewangles, cl.zoom);
 }
 
 /* Negative wheel/keyboard steps zoom out. */
@@ -3110,7 +3111,8 @@ static void CL_ZoomDefault_f(void) {
         CL_GameCameraZoomPolicy(&policy, user_default, user_maximum)) dist = policy.default_distance;
     else if (CL_GameDefaultCamera(&camera)) dist = camera.distance;
     else return;
-    CL_SendView(cl.viewDef.camerastate[0].viewangles, MAX(0, dist));
+    cl.zoom = MAX(0, dist);
+    CL_SendView(cl.viewDef.camerastate[0].viewangles, cl.zoom);
 }
 
 void CL_ForwardToServer_f(void) {

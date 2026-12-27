@@ -568,6 +568,7 @@ void CL_ParsePlayerInfo(sizeBuf_t *msg) {
      * seeding both slots, a map that pauses on frame 0 renders with lerpfrac=0
      * against a zeroed fov/zfar/distance camera and draws a blank screen. */
     if (seed_camera) cl.viewDef.camerastate[1] = cl.viewDef.camerastate[0];
+    if (seed_camera) cl.zoom = cl.playerstate.distance; /* a loaded game keeps the zoom it was saved at */
 
     /* Prediction expires if a game rejects/clamps input, and yields immediately to scripted UI ownership. */
     if (cl.playerstate.client_ui_state != CLIENT_UI_GAME) {
