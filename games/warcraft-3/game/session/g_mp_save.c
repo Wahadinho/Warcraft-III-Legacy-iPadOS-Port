@@ -1,5 +1,6 @@
 /*
- * g_mp_save.c - Save Game in a multiplayer game (issue #554, docs/games/warcraft-3/multiplayer-save-load.md).
+ * g_mp_save.c - Save Game in a multiplayer game (issue #554, docs/games/warcraft-3/multiplayer-save-load.md), and the
+ * "Saving Game..." box of every save a player made.
  *
  * As 1.29.2 measured on LAN: a player or a referee may save and an observer may not; each saves once, after which
  * its Save Game stays disabled (still 4 minutes later); Load Game stays disabled in the game. Saving dims every
@@ -9,6 +10,21 @@
  */
 
 #include "g_local.h"
+
+#define SAVE_SPLASH_LAN (2 * FRAMETIME) // ms; the box goes up during the commands before a frame: that frame's messages
+                                        // carry it to every machine, and the frame after takes it down
+#define SAVE_SPLASH_SOLO 430 // ms; 1.29.2's box is white while the save is written and green for this long after it, for a
+                             // quick save as for the menu's (#3468). Ours is written before the box goes up
+
+/* The box and its dim on every screen for `msec`. Only `saver` sees white text. */
+static void save_splash_show(gameClient_t const *saver, uint32_t msec) {
+    level.mp_save.splash = msec;
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t *client = game.clients + i;
+        client->ps.cinefade = WC3_PAUSE_DIM;
+        if (client->connected) UI_ShowSaveSplash(G_GetPlayerEntityByNumber(client->ps.number), client == saver);
+    }
+}
 
 /* Whether `client` may press Save Game in a multiplayer game. */
 bool G_MultiplayerSaveAllowed(gameClient_t const *client) {
@@ -31,10 +47,10 @@ void G_EndSaveSplash(void) {
     }
 }
 
-/* The box went up during the commands before frame F + 1 ran, and that frame's messages carried it: the frame after
- * takes it down. 1.29.2 showed it as long as its synchronous save took; the host here saves within the command. */
-void G_RunSaveSplash(void) {
-    if (level.mp_save.splash && level.framenum > level.mp_save.splash) G_EndSaveSplash();
+/* Every frame, a paused game's too: the box of a save made while the game stands still must not stay. */
+void G_RunSaveSplash(uint32_t msec) {
+    if (level.mp_save.splash > msec) level.mp_save.splash -= msec;
+    else G_EndSaveSplash();
 }
 
 /* menu_save_named in a multiplayer game. */
@@ -43,26 +59,25 @@ void G_MultiplayerSave(edict_t *ent, cstring_t name) {
     if (!G_MultiplayerSaveAllowed(saver)) return;
     level.mp_save.saved |= 1u << saver->ps.number;
     snprintf(level.mp_save.asked[saver->ps.number], sizeof(level.mp_save.asked[0]), "%s", name);
-    /* TODO: no frame runs while a pause holds to take the box down, so a paused game saves without it; what 1.29.2
-     * shows then was not measured. */
-    if (!level.pause.by) {
-        level.mp_save.splash = level.framenum + 1;
-        FOR_LOOP(i, game.max_clients) {
-            gameClient_t *client = game.clients + i;
-            client->ps.cinefade = WC3_PAUSE_DIM;
-            if (client->connected) UI_ShowSaveSplash(G_GetPlayerEntityByNumber(client->ps.number), client == saver);
-        }
-    }
+    /* TODO: what 1.29.2 shows for a save in a paused LAN game was not measured; ours shows no box then. */
+    if (!level.pause.by) save_splash_show(saver, SAVE_SPLASH_LAN);
     gi.RequestSession(SESSION_SAVE_MULTIPLAYER, name);
 }
 
 /* The host wrote the save `name`: the host's own goes to every other machine, a guest's to that guest's and leaves
  * the host's folder. A save no player asked for (the console's) stays here, and so does every save under Host Keeps
- * Saves, where only the host may save (G_MultiplayerSaveAllowed). */
-void G_MultiplayerSaveWritten(cstring_t name) {
+ * Saves, where only the host may save (G_MultiplayerSaveAllowed).
+ *
+ * A single-player save shows the box, green as 1.29.2's is once the save is written, and no line after it. Ours put
+ * "Game saved." in the message area, in English in every language (#3468). */
+void G_SaveWritten(cstring_t name) {
     edict_t *ent = NULL;
     uint32_t clients = 0;
 
+    if (G_IsSinglePlayer()) {
+        save_splash_show(NULL, SAVE_SPLASH_SOLO);
+        return;
+    }
     FOR_LOOP(i, MAX_PLAYERS) {
         if (!level.mp_save.asked[i][0] || strcmp(level.mp_save.asked[i], name)) continue;
         level.mp_save.asked[i][0] = '\0';

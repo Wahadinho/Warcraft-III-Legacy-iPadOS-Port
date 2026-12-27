@@ -30,6 +30,13 @@ typedef struct {
     cstring_t ok_text, yes_text, no_text; /* a button's label (string-table keys work) beyond retail; NULL: the FDF's */
 } uiDialogWar3Config_t;
 
+/* A Yes and No question about something with a name, for UI_DialogWar3Ask. */
+typedef struct {
+    cstring_t key;  /* GlobalStrings' text, whose %s is the name: DELETE_MESSAGE, DELETE_PROFILE_MESSAGE */
+    cstring_t name;
+    cstring_t yes_command, no_command;
+} uiDialogWar3Question_t;
+
 typedef struct {
     frameDef_t *parent;
     frameDef_t *modal;
@@ -51,6 +58,7 @@ bool UI_DialogWar3Init(uiDialogWar3_t *dialog,
                        uiDialogWar3Init_t const *init);
 void UI_DialogWar3Show(uiDialogWar3_t *dialog,
                        uiDialogWar3Config_t const *config);
+void UI_DialogWar3Ask(uiDialogWar3_t *dialog, uiDialogWar3Question_t const *ask);
 void UI_DialogWar3Hide(uiDialogWar3_t *dialog);
 bool UI_DialogWar3Visible(uiDialogWar3_t const *dialog);
 

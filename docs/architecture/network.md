@@ -1026,9 +1026,9 @@ lobby traffic. An Internet game uses the same messages over EOS P2P, with its ow
    (`FS_AddUserMapsDirectory`), so the received map resolves under the host's path. The client then sends
    `mapready`.
 5. The host records each client's confirmed path (`client_t.map_ready_path`), but only when it names the lobby map
-   and the CRC matches its own copy. The server's stringcmd tokenizer splits at spaces and quotes, so
-   `SV_MapReady_f` joins the arguments after the CRC with single spaces, as `lobby_say` does: map-browser paths such
-   as `Maps\epicwar\Footmen Frenzy Forever\...` have spaces. A path that still differs is logged ("a player has X,
+   and the CRC matches its own copy. The server reads the words of a client's line as the console does
+   (`Cmd_NextWord`, `common/cmd_words.h`), so the path in quotes is one word, also with spaces as in
+   `Maps\epicwar\Footmen Frenzy Forever\...`. Another path is logged ("a player has X,
    not the lobby map Y"); a different CRC is announced ("has a different version of this map").
    `SV_LobbyUpdateWaiting` refreshes the `sv_lobby_waiting` cvar before every lobby broadcast. While it is above
    zero, the host's setup screen keeps Start disabled. `SV_Map` refuses a lobby start as a safety net.

@@ -15,6 +15,7 @@
                                 // text (0.024 left Difficulty on OK at 1280x720, issue #1214), and Sound's four
                                 // checkboxes. The list's six buttons take 0.037 each and fit retail's own height
 #define MENU_TIP_TEXT 1024 // bytes; one tip without its quotes; TipStrings.txt's longest 1.29.2 line is 450
+#define MENU_SAVE_ICON "ui\\widgets\\glues\\icon-file.blp" // 1.29.2's picture before each name of the save list (#3468)
 
 typedef enum {
     MENU_PANEL_MAIN,
@@ -29,11 +30,12 @@ typedef enum {
     MENU_SAVE_PANEL_LOAD,
 } menuSavePanel_t;
 
-/* The save list's rows, `display\thidden-value` each. The hidden basename is submitted by the transient-window
- * placeholder expander. */
+/* The save list's rows, `<Icon,N> display\thidden-value` each. The hidden basename is submitted by the
+ * transient-window placeholder expander. */
 typedef struct {
     char text[MAX_LIST_FETCH_TEXT];
     uint32_t used, count;
+    uint32_t icon;     /* the picture before every name, 1.29.2's for a saved game (#3468) */
     cstring_t newest;  /* the newest save's name in the catalog's list, which is newest first */
     uint32_t selected; /* its row, on which the Load list opens */
 } menuSaveRows_t;
@@ -92,7 +94,7 @@ static void MenuSetBack(edict_t const *ent, frameDef_t const *button) {
 }
 
 frameDef_t *MenuSaveListBox(void) {
-    return hud.save_list.inuse && hud.save_list.Parent == hud.save_list_art.MapListBox ? &hud.save_list : NULL;
+    return hud.save_list.inuse && hud.save_list.Parent == hud.save_list_art.DecoratedMapListBox ? &hud.save_list : NULL;
 }
 
 bool MenuSavePanelReady(void) {
@@ -109,8 +111,11 @@ static bool MenuAppendSaveRow(menuSaveRows_t *rows, cstring_t display, cstring_t
 
     if (!rows || !display || !value || rows->used >= sizeof(rows->text)) return false;
     written = snprintf(rows->text + rows->used, sizeof(rows->text) - rows->used,
-                       "%s%s\t%s", rows->used ? "\n" : "", display, value);
-    if (written < 0 || (uint32_t)written >= sizeof(rows->text) - rows->used) return false;
+                       "%s<Icon,%u> %s\t%s", rows->used ? "\n" : "", rows->icon, display, value);
+    if (written < 0 || (uint32_t)written >= sizeof(rows->text) - rows->used) {
+        rows->text[rows->used] = '\0'; /* a row cut in the middle showed a save under half its name */
+        return false;
+    }
     rows->used += (uint32_t)written;
     return true;
 }
@@ -201,6 +206,7 @@ static uint32_t MenuBuildSaveList(bool saving) {
     if (MenuSaveDebugLevel())
         fprintf(stderr, "WC3_SAVE_MENU enumerate begin list=%s\n", list->Name);
     memset(&rows, 0, sizeof(rows));
+    rows.icon = UI_LoadTexture(MENU_SAVE_ICON, false);
     if (!saving) MenuAppendSaves(&rows, names, true);
     MenuAppendSaves(&rows, names, false);
     /* UI_SetText formats into 1024 bytes and cut a list of some fifteen saves in the middle of a name. */
@@ -301,8 +307,7 @@ void UI_LoadHudMenu(void) {
     if (hud.options.EscMenuOptionsPanel) UI_SetHidden(hud.options.EscMenuOptionsPanel, true);
 
     /* Warsmash leaves these authored controls present but disabled. Open Work Work
-     * wires the retail Save/Load panel to the existing serializer while keeping
-     * unsupported Delete/overwrite-confirm behavior disabled for now.
+     * wires the retail Save/Load panel to the existing serializer.
      * Restart is backed by the same deferred current-map reload used by the
      * JASS RestartGame native and the game-result dialog. */
     MenuConfigureMainSaveLoad(NULL);
@@ -327,13 +332,12 @@ void UI_LoadHudMenu(void) {
     UI_SetOnClick(hud.menu.ConfirmQuitQuitButton, UI_WINDOW_QUIT_ACTION);
 
     if (MenuSavePanelReady()) {
-        hud.save_menu.SaveGameFileEditBox->Edit.MaxChars = CMDARG_LEN - 1;
+        frameDef_t *name = hud.save_menu.SaveGameFileEditBox;
+        name->Edit.MaxChars = CMDARG_LEN - 1;
+        /* 1.29.2 greys Save until the box holds a name, and Enter in the box presses it (#3468). */
+        name->Edit.EnterTarget = name->Edit.Enables = hud.save_menu.SaveGameSaveButton;
         UI_SetText(hud.save_menu.SaveGameFileEditBoxText, "");
 
-        MenuSetButton(hud.save_menu.SaveGameSaveButton, true,
-                      UI_WINDOW_CLOSE_COMMAND_PREFIX
-                      "menu_save_named \"{SaveGameFileEditBox}\"");
-        MenuSetButton(hud.save_menu.SaveGameDeleteButton, false, NULL);
         MenuSetButton(hud.save_menu.SaveGameCancelButton, true, "menu");
     }
 }
@@ -424,31 +428,35 @@ static void MenuWrite(edict_t *ent, menuPanel_t panel, uint32_t extra) {
     UI_SetCurrentClient(NULL);
 }
 
-static void MenuSelectSavePanel(menuSavePanel_t panel) {
-    bool saving = panel == MENU_SAVE_PANEL_SAVE;
-    frameDef_t *list = MenuSaveListBox();
-    uint32_t saves = MenuBuildSaveList(saving);
-    bool can_load = G_IsSinglePlayer() && list && saves > 0;
-    frameDef_t *root = hud.save_menu.EscMenuSaveGamePanel;
-    char load_command[128] = { 0 };
-    char default_name[CMDARG_LEN] = { 0 };
-
-    UI_SetHidden(root, false);
+/* One of EscMenuSaveGamePanel's three containers: the list, or the question before an overwrite or a delete. Retail
+ * switches them in the menu's frame, each with a size of its own; leaving two visible overlaps their controls. */
+static void MenuShowSaveContainer(frameDef_t const *shown) {
+    frameDef_t *const containers[] = {
+        hud.save_menu.EscMenuSaveLoadContainer, hud.save_menu.EscMenuOverwriteContainer, hud.save_menu.EscMenuDeleteContainer,
+    };
+    UI_SetHidden(hud.save_menu.EscMenuSaveGamePanel, false);
     UI_SetHidden(hud.menu.MainPanel, true);
     UI_SetHidden(hud.menu.EndGamePanel, true);
     UI_SetHidden(hud.menu.ConfirmQuitPanel, true);
     UI_SetHidden(hud.menu.HelpPanel, true);
     UI_SetHidden(hud.menu.TipsPanel, true);
+    FOR_LOOP(i, sizeof(containers) / sizeof(*containers)) UI_SetHidden(containers[i], containers[i] != shown);
+    UI_SetSize(hud.menu.EscMenuMainPanel, shown->Width, shown->Height);
+    UI_SetSize(hud.menu.EscMenuBackdrop, shown->Width, shown->Height);
+    MenuPlace();
+}
+
+static void MenuSelectSavePanel(menuSavePanel_t panel) {
+    bool saving = panel == MENU_SAVE_PANEL_SAVE;
+    frameDef_t *list = MenuSaveListBox();
+    uint32_t saves = MenuBuildSaveList(saving);
+    bool can_load = G_IsSinglePlayer() && list && saves > 0;
+    char load_command[128] = { 0 };
+    char default_name[CMDARG_LEN] = { 0 };
+
+    MenuShowSaveContainer(hud.save_menu.EscMenuSaveLoadContainer);
     UI_SetHidden(hud.save_menu.SaveOnly, !saving);
     UI_SetHidden(hud.save_menu.LoadOnly, saving);
-    /* Retail switches these mutually exclusive controller containers; leaving them visible overlaps their controls. */
-    UI_SetHidden(hud.save_menu.EscMenuOverwriteContainer, true);
-    UI_SetHidden(hud.save_menu.EscMenuDeleteContainer, true);
-    UI_SetSize(hud.menu.EscMenuMainPanel, hud.save_menu.EscMenuSaveLoadContainer->Width,
-               hud.save_menu.EscMenuSaveLoadContainer->Height);
-    UI_SetSize(hud.menu.EscMenuBackdrop, hud.save_menu.EscMenuSaveLoadContainer->Width,
-               hud.save_menu.EscMenuSaveLoadContainer->Height);
-    MenuPlace();
 
     /* 1.29.2's multiplayer panel offered an empty name */
     if (saving && G_IsSinglePlayer()) {
@@ -466,9 +474,13 @@ static void MenuSelectSavePanel(menuSavePanel_t panel) {
     MenuSetButton(hud.save_menu.LoadGameLoadButton, !saving && can_load, can_load ? load_command : NULL);
     /* Cancel replaces the unique window with the main page, whose flags re-derive the result lock. */
     MenuSetButton(hud.save_menu.LoadGameCancelButton, true, "menu");
+    MenuSetButton(hud.save_menu.SaveGameSaveButton, saving, "menu_save_ask \"{SaveGameFileEditBox}\"");
     /* TODO: Delete in a multiplayer game's panel was not measured; menu_delete_named refuses there. */
     MenuSetButton(hud.save_menu.SaveGameDeleteButton, G_IsSinglePlayer() && saving && saves > 0,
-                  saving && saves > 0 ? "menu_delete_named \"{SaveFileList}\"" : NULL);
+                  saving && saves > 0 ? "menu_delete_ask \"{SaveFileList}\"" : NULL);
+    /* 1.29.2 greys Delete and Load while no row is picked (#3468); the client keeps them up to date as the player picks. */
+    list->ListBox.Enables = !saving ? hud.save_menu.LoadGameLoadButton
+                                    : G_IsSinglePlayer() ? hud.save_menu.SaveGameDeleteButton : NULL;
 
     if (MenuSaveDebugLevel())
         fprintf(stderr,
@@ -500,6 +512,35 @@ static bool MenuWriteSavePanel(edict_t *ent, menuSavePanel_t panel) {
     UI_WriteWindowEnd(ent);
     UI_SetCurrentClient(NULL);
     return true;
+}
+
+/* The Save page's question about the save `name`, in the menu's own window as in 1.29.2 (#3468): Overwrite, or Delete.
+ * Its first button runs menu_ask_yes (session/g_save_commands.c). Cancel, Escape and F10 go back to the list. */
+void UI_AskGameMenuSave(edict_t *ent, cstring_t name, bool deleting) {
+    EscMenuSaveGamePanel_t const *p = &hud.save_menu;
+    frameDef_t *container = deleting ? p->EscMenuDeleteContainer : p->EscMenuOverwriteContainer;
+    frameDef_t *message = deleting ? p->DeleteMessageText : p->OverwriteMessageText;
+    frameDef_t *yes = deleting ? p->DeleteDeleteButton : p->OverwriteOverwriteButton;
+    frameDef_t *cancel = deleting ? p->DeleteCancelButton : p->OverwriteCancelButton;
+    PATHSTR shown;
+
+    if (!ent || !ent->client || !ent->client->connected || !MenuSavePanelReady()) return;
+    if (!container || !message || !yes || !cancel) {
+        fprintf(stderr, "WC3 menu: EscMenuSaveGamePanel has no %s question, so \"%s\" stays as it is\n",
+                deleting ? "Delete" : "Overwrite", name);
+        return;
+    }
+    UI_SetCurrentClient(ent->client);
+    MenuShowSaveContainer(container);
+    WC3_SaveLabel(shown, sizeof(shown), name);
+    UI_SetFileQuestion(message, deleting ? "DELETE_MESSAGE" : "OVERWRITE_MESSAGE", shown);
+    MenuSetButton(yes, true, "menu_ask_yes");
+    MenuSetButton(cancel, true, "menu_save_game");
+    MenuSetBack(ent, cancel);
+    G_PauseMenuShown(ent, false);
+    UI_WriteWindow(ent, hud.menu.EscMenuMainPanel, &MAKE(uiWindowDef_t,
+        .id = BZ_WC3_WINDOW_MENU, .class_id = BZ_WC3_WINDOW_MENU, .flags = MenuWindowFlags(ent)));
+    UI_SetCurrentClient(NULL);
 }
 
 static void MenuSelectOptionsPanel(menuOptionsPanel_t panel) {

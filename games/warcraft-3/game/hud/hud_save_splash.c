@@ -1,8 +1,9 @@
 /*
- * hud_save_splash.c - the "Saving Game..." box of a multiplayer save (g_mp_save.c, issue #554).
+ * hud_save_splash.c - the "Saving Game..." box of a save (session/g_mp_save.c, issues #554 and #3468).
  *
  * GameSaveSplashDialog.fdf as 1.29.2 drew it on LAN: centred 0.1 above the screen's centre (the box's centre at 0.40
- * of the 0.60-high screen), its text white (255,255,255) on the saver's screen and green (0,255,0) on the others'.
+ * of the 0.60-high screen), its text white (255,255,255) on the saver's screen and green (0,255,0) on the others'. A
+ * single-player save drew it at the same place, white while it was written and then green.
  */
 
 #include "hud_local.h"

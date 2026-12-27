@@ -6,6 +6,9 @@
   --colors-disabled: #808080;
   --colors-shadow: rgb(0 0 0 / 90%);
   --colors-denied: #e6e6ff;
+  --lists-picked: rgb(0 0 255 / 60%);
+  --lists-picked-text: #ffcc00;
+  --lists-hover: rgb(128 128 240 / 14%);
   --bars-own: #20e020;
   --bars-ally: #1ce6b9;
   --bars-neutral: #ffe600;
@@ -64,6 +67,8 @@
   --layout-menu-control-width: 0.1775;
   --layout-menu-check-step: 0.029;
   --layout-menu-row-step: 0.03925;
+  --layout-list-inset: 0.013;
+  --layout-list-row: 0.02;
   --type-title: 0.015;
   --type-button: 0.013;
   --type-label: 0.011;

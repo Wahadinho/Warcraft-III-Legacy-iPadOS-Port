@@ -16,7 +16,7 @@ void setup_test_world(void);
 
 static EscMenuMainPanelGame_t mht_menu;
 static EscMenuSaveGamePanel_t mht_save_menu;
-static MapListBox_t mht_list_art;
+static DecoratedMapListBox_t mht_list_art;
 static FRAMEDEF mht_list, mht_placeholder;
 static mapInfo_t const *mht_info;
 static __typeof__(gi.Write) mht_old_write;
@@ -58,13 +58,13 @@ static edict_t *mht_begin(void) {
     hud.menu.TipsTextArea = UI_Spawn(FT_TEXTAREA, hud.menu.TipsPanel);
     FOR_LOOP(i, sizeof(buttons) / sizeof(*buttons)) *buttons[i] = UI_Spawn(FT_GLUETEXTBUTTON, backdrop);
     hud.save_menu.EscMenuSaveGamePanel = hud.save_menu.EscMenuSaveLoadContainer = &mht_placeholder;
-    hud.save_list_art.MapListBox = hud.save_list_art.MapListBoxBackdrop = &mht_placeholder;
+    hud.save_list_art.DecoratedMapListBox = hud.save_list_art.MapListBoxBackdrop = &mht_placeholder;
     hud.save_list_art.MapListScrollBar = hud.save_menu.SaveOnly = hud.save_menu.LoadOnly = &mht_placeholder;
     hud.save_menu.SaveGameFileEditBox = hud.save_menu.SaveGameSaveButton = &mht_placeholder;
     hud.save_menu.SaveGameCancelButton = &mht_placeholder;
     hud.save_menu.SaveGameFileEditBoxText = UI_Spawn(FT_TEXT, backdrop);
     UI_InitFrame(&hud.save_list, FT_LISTBOX);
-    UI_SetParent(&hud.save_list, hud.save_list_art.MapListBox);
+    UI_SetParent(&hud.save_list, hud.save_list_art.DecoratedMapListBox);
     player->client = &game.clients[0];
     player->client->connected = true;
     player->client->ps.number = 0;

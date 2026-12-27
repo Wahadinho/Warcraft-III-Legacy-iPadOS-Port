@@ -1582,7 +1582,7 @@ static edict_t *menu_test_setup(void) {
     hud.options.OptionsPanel = UI_Spawn(FT_FRAME, hud.options.EscMenuOptionsPanel);
     memset(&menu_test_placeholder, 0, sizeof(menu_test_placeholder));
     hud.save_menu.EscMenuSaveGamePanel = hud.save_menu.EscMenuSaveLoadContainer = &menu_test_placeholder;
-    hud.save_list_art.MapListBox = hud.save_list_art.MapListBoxBackdrop = &menu_test_placeholder;
+    hud.save_list_art.DecoratedMapListBox = hud.save_list_art.MapListBoxBackdrop = &menu_test_placeholder;
     hud.save_list_art.MapListScrollBar = &menu_test_placeholder;
     hud.save_menu.SaveOnly = hud.save_menu.LoadOnly = &menu_test_placeholder;
     hud.save_menu.SaveGameFileEditBox = hud.save_menu.SaveGameFileEditBoxText = &menu_test_placeholder;
@@ -1590,7 +1590,7 @@ static edict_t *menu_test_setup(void) {
     hud.save_menu.LoadGameLoadButton = &menu_test_placeholder;
     hud.save_menu.LoadGameCancelButton = UI_Spawn(FT_GLUETEXTBUTTON, backdrop);
     UI_InitFrame(&hud.save_list, FT_LISTBOX);
-    UI_SetParent(&hud.save_list, hud.save_list_art.MapListBox);
+    UI_SetParent(&hud.save_list, hud.save_list_art.DecoratedMapListBox);
     player->client = &game.clients[0];
     player->client->connected = true;
     player->client->ps.number = 0;
@@ -3278,14 +3278,14 @@ TEST(wc3_game, hud_save_panel_accepts_native_list_in_authored_frame_slot) {
     hud.save_menu.EscMenuSaveGamePanel = &frame;
     hud.save_menu.EscMenuSaveLoadContainer = &frame;
     hud.save_menu.FileListFrame = &frame;
-    hud.save_list_art.MapListBox = &frame;
+    hud.save_list_art.DecoratedMapListBox = &frame;
     hud.save_list_art.MapListBoxBackdrop = hud.save_list_art.MapListScrollBar = &frame;
     hud.save_menu.SaveOnly = hud.save_menu.LoadOnly = &frame;
     hud.save_menu.SaveGameFileEditBox = hud.save_menu.SaveGameFileEditBoxText = &frame;
     hud.save_menu.SaveGameSaveButton = hud.save_menu.SaveGameCancelButton = &frame;
     hud.save_menu.LoadGameLoadButton = hud.save_menu.LoadGameCancelButton = &frame;
     UI_InitFrame(&hud.save_list, FT_LISTBOX);
-    UI_SetParent(&hud.save_list, hud.save_list_art.MapListBox);
+    UI_SetParent(&hud.save_list, hud.save_list_art.DecoratedMapListBox);
 
     T_EQ(MenuSaveListBox(), &hud.save_list);
     T_ASSERT(MenuSavePanelReady());

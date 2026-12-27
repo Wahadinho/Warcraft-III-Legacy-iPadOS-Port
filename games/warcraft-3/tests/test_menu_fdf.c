@@ -574,6 +574,12 @@ static void test_cvar_set(cstring_t name, cstring_t value) {
     if (name && !strcmp(name, "name")) snprintf(test_player_name, sizeof(test_player_name), "%s", value ? value : "");
 }
 
+/* An empty saves folder. */
+static uint32_t test_no_saved_games(string_t out, uint32_t out_size) {
+    if (out && out_size) out[0] = '\0';
+    return 0;
+}
+
 static uint32_t test_list_saved_games(string_t out, uint32_t out_size) {
     static cstring_t const names[] = { "quick", "chapter-01", "unsafe/name", "stale" };
     uint32_t used = 0, count = 0;
@@ -646,7 +652,7 @@ TEST(menu_fdf, saved_game_browser_filters_loads_and_deletes_through_menu_callbac
     menuImport_t saved = mi;
     bool saved_expansion = test_fs_expansion;
     bool saved_skip_transitions = test_skip_menu_transitions;
-    frameDef_t *panel, *list, *load_button;
+    frameDef_t *page, *list, *load_button;
     uiMapListState_t *state;
 
     test_glue_setup();
@@ -668,20 +674,16 @@ TEST(menu_fdf, saved_game_browser_filters_loads_and_deletes_through_menu_callbac
     test_glue_tick(1000);
     T_ASSERT(UI_GetCurrentScreen() == &singlePlayerMenuScreen);
     Cmd_ExecuteString("menu_single_player_saved_games");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &savedGamesScreen);
 
-    panel = UI_FindFrame("SavedGamesPanel");
-    list = UI_FindFrame("SavedGamesList");
-    T_NOT_NULL(panel);
+    page = UI_FindFrame("LoadSavedGameScreen");
+    list = page ? UI_FindChildFrame(page, "MapListBox") : NULL;
+    load_button = page ? UI_FindChildFrame(page, "OKButton") : NULL;
     T_NOT_NULL(list);
-    if (!panel || !list) {
-        mi = saved;
-        return;
-    }
-    T_ASSERT(!panel->hidden);
-    T_ASSERT(UI_FindFrame("MainPanel") && UI_FindFrame("MainPanel")->hidden);
-    load_button = UI_FindChildFrame(UI_FindFrame("SavedGamesLoad"), "LoadSavedButton");
     T_NOT_NULL(load_button);
-    if (!load_button) {
+    if (!list || !load_button) {
         mi = saved;
         return;
     }
@@ -813,7 +815,7 @@ TEST(menu_fdf, single_player_profile_panel_creates_chooses_and_deletes_profiles)
     T_ASSERT(test_frame_shown("ProfilePanel"));
 
     Cmd_ExecuteString("menu_single_player_profile_delete_confirm");
-    T_ASSERT(test_frame_shown("SavedGameDeleteModal"));
+    T_ASSERT(test_frame_shown("SinglePlayerModal"));
     Cmd_ExecuteString("menu_single_player_profile_delete");
     test_read_profiles(text, sizeof(text));
     T_STREQ(text, "# Open Work Work single-player profiles, one name per line\n");
@@ -3433,6 +3435,7 @@ void test_glue_setup(void) {
     mi.Cvar_String = test_cvar_string;
     mi.Cmd_ExecuteText = test_cmd_execute_text;
     mi.UserPath = test_user_path;
+    mi.ListSaves = test_no_saved_games;
     snprintf(test_player_name, sizeof(test_player_name), "Player");
     test_write_profiles("Player\n");
     UI_ResetGlueSceneModels();

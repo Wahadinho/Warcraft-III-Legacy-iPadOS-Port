@@ -274,6 +274,16 @@ void UI_DialogWar3Show(uiDialogWar3_t *dialog,
     UI_DialogWar3SetVisible(dialog, true);
 }
 
+/* The string is data with one %s: the name is spliced in rather than the string trusted as a format. */
+void UI_DialogWar3Ask(uiDialogWar3_t *dialog, uiDialogWar3Question_t const *ask) {
+    cstring_t const text = UI_GetString(ask->key), at = strstr(text, "%s");
+    char message[512];
+
+    snprintf(message, sizeof(message), "%.*s%s%s", at ? (int)(at - text) : (int)strlen(text), text, at ? ask->name : "", at ? at + 2 : "");
+    UI_DialogWar3Show(dialog, &(uiDialogWar3Config_t){ .message = message, .icon = UI_DIALOG_WAR3_ICON_QUESTION,
+        .buttons = UI_DIALOG_WAR3_BUTTONS_YES_NO, .yes_command = ask->yes_command, .no_command = ask->no_command });
+}
+
 void UI_DialogWar3Hide(uiDialogWar3_t *dialog) {
     UI_DialogWar3SetVisible(dialog, false);
 }

@@ -235,9 +235,10 @@ TEST(menu_list_activation, single_player_saved_games_double_click_and_enter_load
     test_glue_tick(667);
     test_glue_tick(1000);
     Cmd_ExecuteString("menu_single_player_saved_games");
-    test_glue_tick(16);
+    test_glue_tick(667);
+    test_glue_tick(1000);
 
-    T_NOT_NULL(box = UI_FindFrame("SavedGamesList"));
+    T_NOT_NULL(box = UI_FindChildFrame(UI_FindFrame("LoadSavedGameScreen"), "MapListBox"));
     if (!box) { mi = saved; return; }
     T_STREQ(box->MapListControl.ActivateCommand, "menu_single_player_save_load");
 
@@ -253,13 +254,16 @@ TEST(menu_list_activation, single_player_saved_games_double_click_and_enter_load
 
     /* Up arrow selects row 0, Enter loads AlphaSave. */
     mla.last_loaded_save[0] = '\0';
-    singlePlayerMenuScreen.key_event(MLA_KEY_UP, true);
+    savedGamesScreen.key_event(MLA_KEY_UP, true);
     T_EQ(box->MapListControl.State->selected, 0u);
-    singlePlayerMenuScreen.key_event(MLA_KEY_ENTER, true);
+    savedGamesScreen.key_event(MLA_KEY_ENTER, true);
     T_STREQ(mla.last_loaded_save, "AlphaSave");
 
     /* Re-opening saved games bumps generation instead of resetting to 0. */
     uint32_t const gen = box->MapListControl.State->generation;
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
     Cmd_ExecuteString("menu_single_player_saved_games");
     T_ASSERT(box->MapListControl.State->generation > gen);
 
