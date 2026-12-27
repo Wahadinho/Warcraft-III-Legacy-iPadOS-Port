@@ -1628,6 +1628,9 @@ bool CL_WindowMouseEventWithMods(menuMouseEvent_t event, int x, int y, int32_t p
         if (consumed) return true;
     }
     if (event == MENU_MOUSE_DOWN && param == 1 && !modal) cl_windows.focus = NULL;
+    /* Beside a modal window the pointer is over nothing. It went on naming the button last clicked, in a layout already
+     * freed whose memory the next window could get: Save was lit again on the page that came back after a question. */
+    if (modal) SCR_LayoutSetPointer(modal->layout, 0, false);
     return modal != NULL;
 }
 
@@ -1685,7 +1688,8 @@ bool CL_WindowKeyEvent(int key, uint32_t mods) {
                 return true;
             }
             if (key == K_TAB) { CL_WindowBlurEdit(); return true; }
-            if (key == K_ESCAPE) { CL_WindowBlurEdit(); return true; }
+            /* Escape is the window's, below: 1.29.2's Save Game page goes back at the first press (#3468). */
+            if (key == K_ESCAPE) CL_WindowBlurEdit();
             /* Printable keys belong to the focused edit control, not to
              * button hotkeys (for example Save/Load's A, S and D). SDL's
              * subsequent TEXTINPUT event inserts the actual character. */
@@ -1885,9 +1889,11 @@ TEST(client_windows, escape_back_asks_the_game_and_keeps_the_window) {
     T_ASSERT(CL_WindowKeyEvent(K_ESCAPE, 0));
     T_ASSERT(CL_WindowById(7u) == page);
     page->flags = UI_WINDOW_MODAL;
+    page->num_edit_values = 1, page->edit_values[0].frame = 3; /* typing in its box, which took the first press (#3468) */
+    cl_windows.edit_window = page, cl_windows.edit_frame = 3;
     T_ASSERT(!CL_WindowEscapeCommand(page, command, sizeof(command)));
     T_ASSERT(CL_WindowKeyEvent(K_ESCAPE, 0));
-    T_ASSERT(!CL_WindowById(7u));
+    T_ASSERT(!CL_WindowById(7u) && !cl_windows.edit_window);
     cl_windows.first = old_first, cl_windows.last = old_last, cl_windows.focus = old_focus;
 }
 

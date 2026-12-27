@@ -293,17 +293,12 @@ static void SV_MapTransferAnnounce(client_t const *client, cstring_t text) {
     SV_LobbyBroadcastChat(NULL, line);
 }
 
-/* "mapready <crc> <path>": the client holds the lobby map; it counts only when it is the host's map and copy. The
- * stringcmd tokenizer splits at spaces and quotes, so a path with spaces (the map browser's
- * "Maps\epicwar\Footmen Frenzy Forever\...") arrives as several arguments and is joined again, as lobby_say does.
- * Only argv[2] used to be read, so such a map was never confirmed and the host could not start. */
+/* "mapready <crc> "<path>"": the client holds the lobby map; it counts only when it is the host's map and copy. The path
+ * may have spaces, as the map browser's "Maps\epicwar\Footmen Frenzy Forever\..." has. */
 void SV_MapReady_f(client_t *client, int argc, cstring_t *argv) {
-    PATHSTR path = "";
-    uint32_t crc;
-
     if (!client || argc < 3) return;
-    crc = (uint32_t)strtoul(argv[1], NULL, 16);
-    for (int i = 2; i < argc; i++) strlcat(path, i > 2 ? " " : "", sizeof(path)), strlcat(path, argv[i], sizeof(path));
+    uint32_t const crc = (uint32_t)strtoul(argv[1], NULL, 16);
+    cstring_t const path = argv[2];
     if (strcasecmp(path, SV_MapTransferPath())) {
         fprintf(stderr, "SV_MapTransfer: a player has %s, not the lobby map %s\n", path, SV_MapTransferPath());
         return;

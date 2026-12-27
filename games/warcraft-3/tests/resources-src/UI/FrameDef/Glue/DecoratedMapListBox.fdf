@@ -1,0 +1,15 @@
+// Synthetic fixture: the file list of the game menu's Save and Load pages and of the score screen's Save Replay panel.
+// Its frame is the game menu's, where MapListBox.fdf's is the main menu's.
+
+IncludeFile "UI\FrameDef\UI\EscMenuTemplates.fdf",
+
+Frame "CONTROL" "DecoratedMapListBox" {
+
+    ControlBackdrop "MapListBoxBackdrop",
+    Frame "BACKDROP" "MapListBoxBackdrop" INHERITS "EscMenuEditBoxBackdropTemplate" {
+    }
+
+    Frame "SCROLLBAR" "MapListScrollBar" INHERITS WITHCHILDREN "EscMenuScrollBarTemplate" {
+        SetPoint TOPRIGHT, "DecoratedMapListBox", TOPRIGHT, 0.0, 0.0,
+    }
+}

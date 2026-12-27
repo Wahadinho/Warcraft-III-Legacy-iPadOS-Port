@@ -4540,11 +4540,11 @@ TEST(wc3_api, command_error_uses_dedicated_replacing_hud_layer) {
     command_error_frame_count = 0;
     command_error_label_count = 0;
     command_error_recipient = NULL;
-    G_Checkpoint(GAME_CHECKPOINT_SAVE_COMMITTED, "quick");
+    G_ShowCommandNotificationText(ent, "The game could not be saved.");
     T_EQ(command_error_header_count, 2);
     T_EQ(command_error_header[1], WC3_LAYER_COMMAND_ERROR);
     T_EQ(command_error_frame_count, 2);
-    T_STREQ(command_error_frames[1].text, "Game saved.");
+    T_STREQ(command_error_frames[1].text, "The game could not be saved.");
     T_EQ(command_error_recipient, ent);
 
     G_CommandErrorReset();

@@ -1,34 +1,57 @@
-/* saved_games.c - the Load Saved Game panel of the Single Player screen: the saves this game can load, a pop-up for how
- * often a solo game saves itself (#2968, docs/games/warcraft-3/automatic-saves.md) and a line about the saves that
- * another version of the game made, which were left out without a word before.
+/*
+ * saved_games.c - the Load Saved Game screen (docs/games/warcraft-3/save-load.md#frontend-load-saved-game-roc-and-tft).
  *
- * It lists the same basenames of the engine in the same order as the F10 menu does (hud/hud_menu.c): the automatic saves
- * first, then the player's own, each newest first. The newest of all is selected as the panel opens. The client loads
- * the save's map later, never from a menu's draw or input callback. */
-#include "saved_games.h"
+ * Retail 1.29.2's LoadSavedGameScreen.fdf: the saves in its file list and the selected save's map in the map info pane.
+ * It was a bare list in the middle of the Single Player screen with English words (#3468). The list holds the same
+ * basenames of the engine as the F10 menu's (hud/hud_menu.c), in the same order: the automatic saves first, then the
+ * player's own, each newest first; the newest of all is selected as the screen opens. The client loads the save's map
+ * later, never from a menu's draw or input callback.
+ *
+ * Below the list stand what 1.29.2 has no place for here: Delete, as on the game's own Save Game page, and how often a
+ * solo game saves itself (#2968, docs/games/warcraft-3/automatic-saves.md). The list's last row tells of the saves that
+ * another version of the game made, which were left out without a word before.
+ */
+#include <stdlib.h>
+#include <strings.h>
+
+#include "../menu_dialog.h"
+#include "../menu_local.h"
 #include "../menu_screen.h"
+#include "../generated/load_saved_game_screen.h"
+#include "../generated/map_info_pane.h"
 #include "../generated/map_list_box.h"
 #include "common/save_names.h"
 
-#include <stdlib.h>
+#define SG_KEY_ENTER 13 // the Return key (client/keys.h)
+#define SG_KEY_ESCAPE 27 // the Escape key
+#define SG_KEY_UP 140 // client/keys.h K_UPARROW
+#define SG_KEY_DOWN 141 // client/keys.h K_DOWNARROW
+#define SG_NAMES_BYTES 16384 // bytes; the engine's NUL-delimited names of the saves
+#define SG_ROW_GAP 0.012f // FDF units; from the list to the row below it, as View Replay's Automatically Save Replays
+#define SG_ROW_HEIGHT 0.026f // FDF units; that row's pop-up, as there
+#define SG_BUTTON_HEIGHT 0.031f // FDF units; a button's, as Maps Folder's
+#define SG_DELETE_WIDTH 0.09f // FDF units; Delete, wide enough for the German "Löschen"
+#define SG_AUTOSAVE_WIDTH 0.145f // FDF units; the pop-up fits "Every 15 minutes" beside its arrow
 
-#define SAVED_GAMES_ENUM_BYTES 16384 // bytes; bounded engine save-basename enumeration
-#define SAVED_GAMES_ROWS 12 // rows; list height 0.24 / 0.019 with FDF insets
-#define SAVED_GAMES_POPUP_WIDTH 0.145f // FDF units; fits "Every 15 minutes" beside the pop-up's arrow
-#define SAVED_GAMES_ROW_HEIGHT 0.026f // FDF units; the pop-up's row, as View Replay's Automatically Save Replays
+/* The screen's frames (retail's LoadSavedGameScreen, with a MapListBox and a MapInfoPane in its containers) and the
+ * save shown. */
+typedef struct {
+    LoadSavedGameScreen_t f;
+    MapListBox_t list_template, list_box;
+    MapInfoPane_t pane_template, pane;
+    frameDef_t *remove, *autosave; /* Delete, and the pop-up of how often a solo game saves itself */
+    uiMapListState_t list;
+    uiMapListItem_t map;           /* the selected save's map, as the map pane shows it */
+    uiDialogWar3_t ask;            /* the question before a save is deleted */
+} savedGames_t;
 
+static cstring_t const sg_left[] = { "GameSettingsPanel", NULL };
 /* What the pop-up offers: minutes of play between two automatic saves, 0 for none (sv_autosave). */
-static uint32_t const saved_games_minutes[] = { 0, 5, 10, 15 };
+static uint32_t const sg_minutes[] = { 0, 5, 10, 15 };
 
-/* The panel's frames, made once for each loaded screen, and what its list shows. */
-static struct {
-    frameDef_t *panel, *title, *list, *empty, *note, *popup;
-    frameDef_t *load, *remove; /* the buttons that need a selected save */
-    MapListBox_t art;
-    uiMapListState_t saves;
-    uiDialogWar3_t *dialog;
-} saved_games;
+static savedGames_t sg;
 
+/* A name that can be a file's in the saves folder on every platform, and a word of a command. */
 bool SavedGames_NameSafe(cstring_t name) {
     size_t len;
 
@@ -41,113 +64,11 @@ bool SavedGames_NameSafe(cstring_t name) {
     return true;
 }
 
-bool SavedGames_Made(void) { return saved_games.panel != NULL; }
-
-/* The panel takes commands and keys: it shows, and nothing is asked. */
-static bool SavedGames_Active(void) {
-    return UI_GetCurrentScreen() == &singlePlayerMenuScreen && saved_games.panel && !saved_games.panel->hidden;
-}
-
-static void SavedGames_UpdateButtons(void) {
-    bool selected = saved_games.saves.selected < saved_games.saves.count && mi.GetSaveMap && mi.LoadSavedGame;
-    if (saved_games.load) UI_SetEnabled(saved_games.load, selected);
-    if (saved_games.remove) UI_SetEnabled(saved_games.remove, selected && mi.DeleteSave && saved_games.dialog->frame);
-    if (saved_games.empty) UI_SetHidden(saved_games.empty, saved_games.saves.count != 0);
-}
-
-static void SavedGames_Select(uint32_t index) {
-    uiMapListState_t *saves = &saved_games.saves;
-    if (index >= saves->count) return;
-    saves->selected = index;
-    if (index < saves->scroll) saves->scroll = index;
-    if (index >= saves->scroll + SAVED_GAMES_ROWS) saves->scroll = index - SAVED_GAMES_ROWS + 1;
-    saves->visualScroll = (float)saves->scroll;
-}
-
-/* The row of the save `name`, or `otherwise` when the list has none. */
-static uint32_t SavedGames_Row(cstring_t name, uint32_t otherwise) {
-    FOR_LOOP(i, saved_games.saves.count) if (!strcmp(saved_games.saves.items[i].path, name)) return i;
-    return otherwise;
-}
-
-/* Lists the automatic saves among `names`, or the player's own. `newest` becomes the first of all the listed names, which
- * come newest first. Returns how many another version of the game made; a damaged file is not counted. */
-static uint32_t SavedGames_Add(cstring_t names, bool automatic, cstring_t *newest) {
-    uiMapListState_t *saves = &saved_games.saves;
-    uint32_t foreign = 0;
-
-    for (cstring_t name = names; *name; name += strlen(name) + 1) {
-        PATHSTR map;
-        uiMapListItem_t *item = saves->items + saves->count;
-
-        if (WC3_SaveIsAutomatic(name) != automatic || !SavedGames_NameSafe(name)) continue;
-        if (saves->count >= UI_MAX_MAP_LIST_ITEMS || strlen(name) >= sizeof(item->path)) continue;
-        if (!mi.GetSaveMap(name, map, sizeof(map))) {
-            foreign += mi.SaveIsForeign(name);
-            continue;
-        }
-        snprintf(item->path, sizeof(item->path), "%s", name);
-        WC3_SaveLabel(item->name, sizeof(item->name), name);
-        if (!*newest || name < *newest) *newest = name;
-        saves->count++;
-    }
-    return foreign;
-}
-
-/* Reads the folder again. The selected save stays so while it is there, else the newest one is. */
-static void SavedGames_Refresh(void) {
-    uiMapListState_t *saves = &saved_games.saves;
-    char names[SAVED_GAMES_ENUM_BYTES] = { 0 }, kept[sizeof(saves->items[0].path)] = { 0 };
-    uint32_t const generation = saves->generation + 1;
-    uint32_t foreign = 0;
-    cstring_t newest = NULL;
-
-    if (saves->selected < saves->count) snprintf(kept, sizeof(kept), "%s", saves->items[saves->selected].path);
-    memset(saves, 0, sizeof(*saves));
-    saves->generation = generation;
-    if (mi.ListSaves && mi.GetSaveMap) {
-        mi.ListSaves(names, sizeof(names));
-        foreign = SavedGames_Add(names, true, &newest);
-        foreign += SavedGames_Add(names, false, &newest);
-    }
-    SavedGames_Select(SavedGames_Row(kept, SavedGames_Row(newest ? newest : "", 0)));
-    if (saved_games.note) {
-        UI_SetHidden(saved_games.note, !foreign);
-        if (foreign == 1) UI_SetText(saved_games.note, "One save was made with another version of the game and cannot be loaded.");
-        else UI_SetText(saved_games.note, "%u saves were made with another version of the game and cannot be loaded.", foreign);
-    }
-    SavedGames_UpdateButtons();
-}
-
-/* A copy of the template `source` below the panel. */
-static frameDef_t *SavedGames_Text(cstring_t source, cstring_t name, float width, float height, float x, float y) {
-    frameDef_t *text = UI_CloneFrameTree(UI_FindFrame(source), saved_games.panel);
-    if (!text) return NULL;
-    snprintf(text->Name, sizeof(text->Name), "%s", name);
-    UI_SetSize(text, width, height);
-    UI_SetPoint(text, FRAMEPOINT_TOPLEFT, saved_games.panel, FRAMEPOINT_TOPLEFT, x, y);
-    return text;
-}
-
-/* A copy of the main panel's Load Saved Game button. */
-static void SavedGames_Button(frameDef_t const *source, cstring_t name, cstring_t title, float x, cstring_t command) {
-    frameDef_t *outer = source ? UI_CloneFrameTree(source, saved_games.panel) : NULL, *button, *label;
-
-    if (!outer) return;
-    snprintf(outer->Name, sizeof(outer->Name), "%s", name);
-    /* Clones retain the authored LoadSavedBackdrop's opposing anchors. Clear
-     * them so our explicit button width and left position control the rect. */
-    outer->AnyPointsSet = false;
-    UI_SetSize(outer, 0.123f, 0.034f);
-    UI_SetPoint(outer, FRAMEPOINT_TOPLEFT, saved_games.panel, FRAMEPOINT_TOPLEFT, x, -0.388f);
-    button = UI_FindChildFrame(outer, "LoadSavedButton");
-    label = button ? UI_FindChildFrame(button, "LoadSavedButtonText") : NULL;
-    if (!button || !label) return;
-    button->AnyPointsSet = false;
-    UI_SetPoint(button, FRAMEPOINT_TOPLEFT, outer, FRAMEPOINT_TOPLEFT, 0, 0);
-    UI_SetPoint(button, FRAMEPOINT_BOTTOMRIGHT, outer, FRAMEPOINT_BOTTOMRIGHT, 0, 0);
-    UI_SetText(label, "%s", title);
-    UI_SetOnClick(button, "%s", command);
+static bool SavedGames_LoadScreen(void) {
+    return UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf") &&
+           UI_EnsureFDF("UI\\FrameDef\\Glue\\StandardTemplates.fdf") &&
+           UI_EnsureFDF("UI\\FrameDef\\Glue\\OptionsMenu.fdf") && /* the pop-up clones its ModelDetailMenu */
+           LoadSavedGameScreen_Load(&sg.f) && MapListBox_Load(&sg.list_template) && MapInfoPane_Load(&sg.pane_template);
 }
 
 static cstring_t SavedGames_MinutesText(uint32_t minutes) {
@@ -157,163 +78,251 @@ static cstring_t SavedGames_MinutesText(uint32_t minutes) {
     return text;
 }
 
-/* How often a solo game saves itself, below the list of what that makes. It stands here and not in Options, as
- * Automatically Save Replays stands in View Replay too (docs/design/guidelines/additions-are-opt-out.md). */
-static void SavedGames_PopUp(void) {
-    frameDef_t *label, *menu;
+/* Delete, and how often a solo game saves itself, in a row below the list of what that makes. The pop-up stands here and
+ * not in Options, as Automatically Save Replays stands in View Replay too (docs/design/guidelines/additions-are-opt-out.md).
+ * Made once per loaded screen. */
+static void SavedGames_BuildRow(void) {
+    frameDef_t *const files = sg.f.FileListFrame, *const panel = sg.f.GameSettingsPanel;
+    frameDef_t *label = UI_FindChildFrame(panel, "SavedGamesAutosaveLabel"), *menu;
 
-    UI_EnsureFDF("UI\\FrameDef\\Glue\\OptionsMenu.fdf"); /* the pop-up is a copy of its ModelDetailMenu */
-    label = SavedGames_Text("StandardLabelTextTemplate", "SavedGamesAutosaveLabel", 0.2f, SAVED_GAMES_ROW_HEIGHT, 0.004f, -0.352f);
-    if (label) label->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE, UI_SetText(label, "Save automatically:");
-    if (!(saved_games.popup = UI_ClonePopupMenu(saved_games.panel, "SavedGamesAutosave", "menu_autosave"))) return;
-    UI_SetSize(saved_games.popup, SAVED_GAMES_POPUP_WIDTH, SAVED_GAMES_ROW_HEIGHT);
-    UI_SetPoint(saved_games.popup, FRAMEPOINT_TOPRIGHT, saved_games.panel, FRAMEPOINT_TOPLEFT, 0.41f, -0.352f);
-    if ((menu = UI_PopupMenuOf(saved_games.popup)))
-        FOR_LOOP(i, sizeof(saved_games_minutes) / sizeof(*saved_games_minutes))
-            UI_MenuAddItem(menu, SavedGames_MinutesText(saved_games_minutes[i]), (int32_t)saved_games_minutes[i]);
+    if (!(sg.remove = UI_FindChildFrame(panel, "SavedGamesDelete")))
+        sg.remove = UI_CloneButton(panel, &(uiButtonCopy_t){ "SavedGamesDelete", "KEY_DELETE", "menu_single_player_save_delete_confirm" });
+    if (!(sg.autosave = UI_FindChildFrame(panel, "SavedGamesAutosaveMenu")) &&
+        (sg.autosave = UI_ClonePopupMenu(panel, "SavedGamesAutosave", "menu_autosave")) && (menu = UI_PopupMenuOf(sg.autosave)))
+        FOR_LOOP(i, sizeof(sg_minutes) / sizeof(*sg_minutes))
+            UI_MenuAddItem(menu, SavedGames_MinutesText(sg_minutes[i]), (int32_t)sg_minutes[i]);
+    if (!label && (label = UI_CloneFrameTree(UI_FindFrame("StandardLabelTextTemplate"), panel)))
+        snprintf(label->Name, sizeof(label->Name), "SavedGamesAutosaveLabel");
+    if (!sg.remove || !sg.autosave || !label) return; /* logged as it was made */
+    UI_SetSize(sg.remove, SG_DELETE_WIDTH, SG_BUTTON_HEIGHT);
+    UI_SetPoint(sg.remove, FRAMEPOINT_LEFT, files, FRAMEPOINT_BOTTOMLEFT, 0.0f, -SG_ROW_GAP - SG_ROW_HEIGHT / 2.0f);
+    UI_SetSize(sg.autosave, SG_AUTOSAVE_WIDTH, SG_ROW_HEIGHT);
+    UI_SetPoint(sg.autosave, FRAMEPOINT_TOPRIGHT, files, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -SG_ROW_GAP);
+    UI_SetSize(label, files->Width - SG_DELETE_WIDTH - SG_AUTOSAVE_WIDTH - 0.008f, SG_ROW_HEIGHT);
+    UI_SetPoint(label, FRAMEPOINT_TOPRIGHT, sg.autosave, FRAMEPOINT_TOPLEFT, -0.004f, 0.0f);
+    label->Font.Justification.Horizontal = FONT_JUSTIFYRIGHT;
+    label->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
+    UI_SetText(label, "Save automatically:");
+    UI_SetPopupTitle(sg.autosave, SavedGames_MinutesText((uint32_t)atoi(mi.Cvar_String("sv_autosave", "0"))));
 }
 
-/* The authored MapListBox shows the saves. */
-static void SavedGames_List(void) {
-    MapListBox_t source = { 0 };
-
-    if (!MapListBox_Load(&source) || !(saved_games.list = UI_CloneFrameTree(source.MapListBox, saved_games.panel))) return;
-    MapListBox_Bind(&saved_games.art, saved_games.list);
-    snprintf(saved_games.list->Name, sizeof(saved_games.list->Name), "SavedGamesList");
-    UI_SetSize(saved_games.list, 0.41f, 0.275f);
-    UI_SetPoint(saved_games.list, FRAMEPOINT_TOPLEFT, saved_games.panel, FRAMEPOINT_TOPLEFT, 0.0f, -0.05f);
-    /* Cloning changes the root name, so re-anchor the scrollbar to the clone. */
-    if (saved_games.art.MapListScrollBar)
-        UI_SetPoint(saved_games.art.MapListScrollBar, FRAMEPOINT_TOPRIGHT, saved_games.list, FRAMEPOINT_TOPRIGHT, 0, 0);
-}
-
-static void SavedGames_Build(frameDef_t *menu, frameDef_t const *button) {
-    if (!(saved_games.panel = UI_Spawn(FT_FRAME, menu))) return;
-    snprintf(saved_games.panel->Name, sizeof(saved_games.panel->Name), "SavedGamesPanel");
-    UI_SetSize(saved_games.panel, 0.42f, 0.425f);
-    UI_SetPoint(saved_games.panel, FRAMEPOINT_CENTER, menu, FRAMEPOINT_CENTER, -0.12f, -0.0175f);
-    saved_games.title = SavedGames_Text("StandardTitleTextTemplate", "SavedGamesTitle", 0.37f, 0.035f, 0.02f, -0.005f);
-    if (saved_games.title) UI_SetText(saved_games.title, "Load Saved Game");
-    saved_games.empty = SavedGames_Text("StandardSmallTextTemplate", "SavedGamesEmpty", 0.37f, 0.028f, 0.03f, -0.08f);
-    if (saved_games.empty) UI_SetText(saved_games.empty, "No saved games available.");
-    SavedGames_List();
-    saved_games.note = SavedGames_Text("StandardSmallTextTemplate", "SavedGamesNote", 0.40f, 0.02f, 0.004f, -0.328f);
-    SavedGames_PopUp();
-    SavedGames_Button(button, "SavedGamesLoad", "Load", 0.03f, "menu_single_player_save_load");
-    SavedGames_Button(button, "SavedGamesDelete", "Delete", 0.165f, "menu_single_player_save_delete_confirm");
-    SavedGames_Button(button, "SavedGamesBack", "Back", 0.30f, "menu_game");
-}
-
-/* The button inside the copy of LoadSavedBackdrop `name`. */
-static frameDef_t *SavedGames_FindButton(cstring_t name) {
-    frameDef_t *outer = UI_FindChildFrame(saved_games.panel, name);
-    return outer ? UI_FindChildFrame(outer, "LoadSavedButton") : NULL;
-}
-
-/* FDF clones survive panel navigation. Rebind, rather than allocating more controls, when the screen is initialised again
- * on an existing tree. */
-void SavedGames_Create(frameDef_t *menu, frameDef_t const *button, uiDialogWar3_t *dialog) {
-    saved_games.dialog = dialog;
-    saved_games.list = NULL;
-    saved_games.panel = menu ? UI_FindChildFrame(menu, "SavedGamesPanel") : NULL;
-    if (!saved_games.panel) SavedGames_Build(menu, button);
-    if (!saved_games.panel) return;
-    saved_games.title = UI_FindChildFrame(saved_games.panel, "SavedGamesTitle");
-    saved_games.list = UI_FindChildFrame(saved_games.panel, "SavedGamesList");
-    saved_games.empty = UI_FindChildFrame(saved_games.panel, "SavedGamesEmpty");
-    saved_games.note = UI_FindChildFrame(saved_games.panel, "SavedGamesNote");
-    saved_games.popup = UI_FindChildFrame(saved_games.panel, "SavedGamesAutosaveMenu");
-    saved_games.load = SavedGames_FindButton("SavedGamesLoad");
-    saved_games.remove = SavedGames_FindButton("SavedGamesDelete");
-    if (saved_games.list) {
-        UI_BindMapList(saved_games.list, &saved_games.saves, saved_games.title, SAVED_GAMES_ROWS, "menu_single_player_save_select %u");
+/* Bind the loaded screen and give it its list, pane and commands. M_Shutdown clears every frame when a game starts, so this
+ * runs on each visit and finds the copies of the same visit only. */
+static bool SavedGames_Build(void) {
+    frameDef_t *root;
+    if (!sg.f.LoadSavedGameScreen) return false;
+    if ((root = UI_FillContainer(sg.f.FileListFrame, sg.list_template.MapListBox)) && MapListBox_Bind(&sg.list_box, root)) {
+        UI_BindMapList(root, &sg.list, NULL, UI_FILE_LIST_ROWS, "menu_single_player_save_select %u");
+        UI_SetFileListRows(root);
         /* Match 1.29.2 LoadSavedGameScreen (0x558b4b): double-clicking a save loads it like OKButton. */
-        snprintf(saved_games.list->MapListControl.ActivateCommand,
-                 sizeof(saved_games.list->MapListControl.ActivateCommand), "menu_single_player_save_load");
+        snprintf(root->MapListControl.ActivateCommand, sizeof(root->MapListControl.ActivateCommand), "menu_single_player_save_load");
     }
-    SavedGames_UpdateButtons();
-}
-
-void SavedGames_Show(bool show) {
-    if (!saved_games.panel) return;
-    if (show && saved_games.panel->hidden) saved_games.saves.count = 0; /* a new visit begins at the newest save */
-    UI_SetHidden(saved_games.panel, !show);
-    if (!show) return;
-    UI_SetPopupTitle(saved_games.popup, SavedGames_MinutesText((uint32_t)atoi(mi.Cvar_String("sv_autosave", "0"))));
-    SavedGames_Refresh();
-}
-
-bool SavedGames_Scroll(float fdf_x, float fdf_y, int delta) {
-    if (!SavedGames_Active() || !saved_games.list || !delta || !UI_FrameContainsPoint(saved_games.list, fdf_x, fdf_y)) return false;
-    UI_MapListScroll(saved_games.list, delta > 0);
-    saved_games.saves.visualScroll = (float)saved_games.saves.scroll;
+    if ((root = UI_FillContainer(sg.f.MapInfoPaneContainer, sg.pane_template.MapInfoPane)) && MapInfoPane_Bind(&sg.pane, root))
+        UI_LayoutMapInfoPane(root);
+    SavedGames_BuildRow();
+    UI_SetOnClick(sg.f.OKButton, "menu_single_player_save_load");
+    UI_SetOnClick(sg.f.CancelButton, "menu_game");
     return true;
 }
 
-void SavedGames_Key(int key) {
-    if (key == 13) SinglePlayerMenu_LoadSelectedSave();
-    else if (key == 27) mi.Cmd_ExecuteText("menu_game\n");
-    else if (key == 140 && saved_games.saves.selected > 0) SinglePlayerMenu_SelectSavedGame(saved_games.saves.selected - 1);
-    else if (key == 141) SinglePlayerMenu_SelectSavedGame(saved_games.saves.selected + 1);
+/* The screen takes the list's commands: it shows, as the console reaches them from any other too, and nothing is asked. */
+static bool SavedGames_Ready(void) { return UI_GetCurrentScreen() == &savedGamesScreen && !UI_DialogWar3Visible(&sg.ask); }
+
+/* The selected save; NULL while a note is all the list has. */
+static uiMapListItem_t const *SavedGames_Selected(void) {
+    uiMapListItem_t const *item = sg.list.selected < sg.list.count ? &sg.list.items[sg.list.selected] : NULL;
+    return item && item->kind == UI_MAP_ITEM_FILE ? item : NULL;
 }
 
-void SinglePlayerMenu_SetAutosave(uint32_t minutes) {
-    char value[16];
-    snprintf(value, sizeof(value), "%u", minutes);
-    mi.Cvar_Set("sv_autosave", value);
-    UI_SetPopupTitle(saved_games.popup, SavedGames_MinutesText(minutes));
+/* Both spellings of the folder of the Frozen Throne's campaigns, whose maps Reign of Chaos does not mount. */
+static bool SavedGames_FrozenThroneMap(cstring_t map) {
+    static cstring_t const folders[] = { "Maps\\FrozenThrone\\Campaign\\", "Maps/FrozenThrone/Campaign/" };
+    FOR_LOOP(i, sizeof(folders) / sizeof(*folders)) if (!strncasecmp(map, folders[i], strlen(folders[i]))) return true;
+    return false;
 }
 
-void SinglePlayerMenu_SelectSavedGame(uint32_t index) {
-    if (!SavedGames_Active() || UI_DialogWar3Visible(saved_games.dialog)) return;
-    SavedGames_Select(index);
-    SavedGames_UpdateButtons();
-}
-
+/* A save of a Frozen Throne campaign turns the expansion on before it is loaded. */
 bool SinglePlayerMenu_PrepareSavedGameMap(cstring_t map) {
-    static cstring_t const backslash_prefix = "Maps\\FrozenThrone\\Campaign\\";
-    static cstring_t const slash_prefix = "Maps/FrozenThrone/Campaign/";
-    bool const is_tft_campaign = map &&
-        (!strncasecmp(map, backslash_prefix, strlen(backslash_prefix)) ||
-         !strncasecmp(map, slash_prefix, strlen(slash_prefix)));
-
-    if (is_tft_campaign && mi.Cvar_Set) mi.Cvar_Set("fs_expansion", "1");
-    return is_tft_campaign;
+    if (!SavedGames_FrozenThroneMap(map)) return false;
+    mi.Cvar_Set("fs_expansion", "1");
+    return true;
 }
 
-void SinglePlayerMenu_LoadSelectedSave(void) {
-    PATHSTR map;
-    cstring_t name;
+/* The selected save's map into the pane, as the custom game shows a map. For a map that is not on this computer it has its
+ * file's name and retail's words for that; one of the Frozen Throne seen from Reign of Chaos is only not mounted yet. */
+static void SavedGames_Show(void) {
+    uiMapListItem_t const *save = SavedGames_Selected();
+    memset(&sg.map, 0, sizeof(sg.map));
+    if (save && mi.GetSaveMap(save->path, sg.map.path, sizeof(sg.map.path)) && !LAN_ParseMapInfo(&sg.map)) {
+        UI_DefaultMapName(sg.map.path, sg.map.name, sizeof(sg.map.name));
+        if (!SavedGames_FrozenThroneMap(sg.map.path))
+            snprintf(sg.map.description, sizeof(sg.map.description), "%s", UI_GetString("UNKNOWNMAP_DESCRIPTION"));
+    }
+    UI_ShowPaneMap(&sg.pane, &sg.map);
+    UI_SetEnabled(sg.f.OKButton, save != NULL);
+    if (sg.remove) UI_SetEnabled(sg.remove, save != NULL);
+}
 
-    if (!SavedGames_Active() || saved_games.saves.selected >= saved_games.saves.count || !mi.GetSaveMap ||
-        !mi.LoadSavedGame || UI_DialogWar3Visible(saved_games.dialog)) return;
-    name = saved_games.saves.items[saved_games.saves.selected].path;
+static void SavedGames_Select(uint32_t index) {
+    if (index >= sg.list.count || !SavedGames_Ready()) return;
+    sg.list.selected = UI_MapListStep(&sg.list, index);
+    UI_MapListReveal(&sg.list, UI_FILE_LIST_ROWS);
+    SavedGames_Show();
+}
+
+/* The row of the save `name`, or `otherwise` when the list has none. The note's row has no name and is none. */
+static uint32_t SavedGames_Row(cstring_t name, uint32_t otherwise) {
+    FOR_LOOP(i, sg.list.count)
+        if (sg.list.items[i].kind == UI_MAP_ITEM_FILE && !strcmp(sg.list.items[i].path, name)) return i;
+    return otherwise;
+}
+
+/* Lists the automatic saves among `names`, or the player's own. `newest` becomes the first of all the listed names, which
+ * come newest first. Returns how many another version of the game made; a damaged file is not counted. */
+static uint32_t SavedGames_Add(cstring_t names, bool automatic, cstring_t *newest) {
+    uint32_t foreign = 0;
+
+    for (cstring_t name = names; *name; name += strlen(name) + 1) {
+        PATHSTR map;
+        uiMapListItem_t *item = sg.list.items + sg.list.count;
+
+        if (WC3_SaveIsAutomatic(name) != automatic || !SavedGames_NameSafe(name)) continue;
+        if (sg.list.count >= UI_MAX_MAP_LIST_ITEMS - 1) continue; /* the last row is the note's */
+        if (!mi.GetSaveMap(name, map, sizeof(map))) {
+            foreign += mi.SaveIsForeign(name);
+            continue;
+        }
+        snprintf(item->path, sizeof(item->path), "%s", name);
+        WC3_SaveLabel(item->name, sizeof(item->name), name);
+        item->kind = UI_MAP_ITEM_FILE;
+        if (!*newest || name < *newest) *newest = name;
+        sg.list.count++;
+    }
+    return foreign;
+}
+
+/* The list's last row: why it is empty, or how many saves it leaves out. */
+static void SavedGames_AddNote(uint32_t foreign) {
+    uiMapListItem_t *item = sg.list.items + sg.list.count;
+    if (!foreign && sg.list.count) return;
+    item->kind = UI_MAP_ITEM_NOTE;
+    if (!foreign) snprintf(item->name, sizeof(item->name), "No saved games available.");
+    else if (foreign == 1) snprintf(item->name, sizeof(item->name), "1 save of another version cannot be loaded.");
+    else snprintf(item->name, sizeof(item->name), "%u saves of another version cannot be loaded.", foreign);
+    sg.list.count++;
+}
+
+/* Reads the folder again. The selected save stays so while it is there, else the newest one is. */
+static void SavedGames_Fill(void) {
+    static char names[SG_NAMES_BYTES];
+    uiMapListItem_t const *save = SavedGames_Selected();
+    uint32_t const generation = sg.list.generation + 1;
+    cstring_t newest = NULL;
+    uint32_t foreign;
+    PATHSTR kept;
+
+    snprintf(kept, sizeof(kept), "%s", save ? save->path : "");
+    memset(&sg.list, 0, sizeof(sg.list));
+    sg.list.generation = generation;
+    memset(names, 0, sizeof(names));
+    mi.ListSaves(names, sizeof(names));
+    foreign = SavedGames_Add(names, true, &newest);
+    foreign += SavedGames_Add(names, false, &newest);
+    SavedGames_AddNote(foreign);
+    sg.list.selected = SavedGames_Row(kept, SavedGames_Row(newest ? newest : "", 0));
+    UI_MapListReveal(&sg.list, UI_FILE_LIST_ROWS);
+    sg.list.visualScroll = (float)sg.list.scroll;
+    SavedGames_Show();
+}
+
+/* Each visit begins at the newest save. */
+static void SavedGames_Init(void) {
+    memset(&sg.ask, 0, sizeof(sg.ask)); /* its frames went with the last visit's */
+    sg.list.count = 0;
+    if (SavedGames_Build()) SavedGames_Fill();
+}
+
+static void SavedGames_Refresh(int msec) { UI_MapListGlide(&sg.list, msec); }
+
+static void SavedGames_Draw(void) {
+    frameDef_t const *roots[] = { sg.f.LoadSavedGameScreen, sg.ask.modal };
+    if (sg.f.LoadSavedGameScreen) UI_DrawFrames(roots, UI_DialogWar3Visible(&sg.ask) ? 2 : 1);
+}
+
+static void SavedGames_Load(void) {
+    uiMapListItem_t const *save = SavedGames_Selected();
+    PATHSTR map;
+
+    if (!save || !SavedGames_Ready()) return;
     /* A slot may have been removed or replaced while the chooser is open. */
-    if (!SavedGames_NameSafe(name) || !mi.GetSaveMap(name, map, sizeof(map))) {
-        SavedGames_Refresh();
+    if (!mi.GetSaveMap(save->path, map, sizeof(map))) {
+        SavedGames_Fill();
         return;
     }
     SinglePlayerMenu_PrepareSavedGameMap(map);
-    mi.LoadSavedGame(name);
+    mi.LoadSavedGame(save->path);
 }
 
-void SinglePlayerMenu_ConfirmDeleteSave(void) {
-    if (!SavedGames_Active() || saved_games.saves.selected >= saved_games.saves.count) return;
-    UI_DialogWar3Show(saved_games.dialog, &(uiDialogWar3Config_t){
-        .message = "Delete this saved game?",
-        .icon = UI_DIALOG_WAR3_ICON_QUESTION,
-        .buttons = UI_DIALOG_WAR3_BUTTONS_YES_NO,
-        .yes_command = "menu_single_player_save_delete",
-        .no_command = "menu_single_player_saved_games",
-    });
+static void SavedGames_AskDelete(void) {
+    uiMapListItem_t const *save = SavedGames_Selected();
+    uiDialogWar3Init_t const init = { .modal_name = "SavedGameDeleteModal", .template_name = "DialogWar3" };
+    if (save && SavedGames_Ready() && UI_DialogWar3Init(&sg.ask, sg.f.LoadSavedGameScreen, &init))
+        UI_DialogWar3Ask(&sg.ask, &(uiDialogWar3Question_t){ .key = "DELETE_MESSAGE", .name = save->name,
+            .yes_command = "menu_single_player_save_delete", .no_command = "menu_single_player_save_keep" });
 }
 
-void SinglePlayerMenu_DeleteSelectedSave(void) {
-    char name[sizeof(saved_games.saves.items[0].path)];
-
-    if (!SavedGames_Active() || saved_games.saves.selected >= saved_games.saves.count || !mi.DeleteSave ||
-        !UI_DialogWar3Visible(saved_games.dialog)) return;
-    snprintf(name, sizeof(name), "%s", saved_games.saves.items[saved_games.saves.selected].path);
-    UI_DialogWar3Hide(saved_games.dialog);
-    if (SavedGames_NameSafe(name) && mi.DeleteSave(name)) SavedGames_Refresh();
+static void SavedGames_Delete(void) {
+    uiMapListItem_t const *save = SavedGames_Selected();
+    if (!save || UI_GetCurrentScreen() != &savedGamesScreen || !UI_DialogWar3Visible(&sg.ask)) return;
+    UI_DialogWar3Hide(&sg.ask);
+    if (mi.DeleteSave(save->path)) SavedGames_Fill();
 }
+
+static void SavedGames_Keep(void) { UI_DialogWar3Hide(&sg.ask); }
+
+static void SavedGames_SetAutosave(uint32_t minutes) {
+    char value[16];
+    snprintf(value, sizeof(value), "%u", minutes);
+    mi.Cvar_Set("sv_autosave", value);
+    UI_SetPopupTitle(sg.autosave, SavedGames_MinutesText(minutes));
+}
+
+static void SavedGames_Open_f(void) { UI_RequestScreen(&savedGamesScreen, savedGamesScreen.glue, NULL); }
+static void SavedGames_Select_f(void) { UI_MenuIndex(SavedGames_Select); }
+static void SavedGames_Autosave_f(void) { UI_MenuIndex(SavedGames_SetAutosave); }
+
+/* Registered once per process by UI_RegisterMenuCommands. */
+void SavedGames_RegisterCommands(void) {
+    mi.Cmd_AddCommand("menu_single_player_saved_games", SavedGames_Open_f);
+    mi.Cmd_AddCommand("menu_single_player_save_select", SavedGames_Select_f);
+    mi.Cmd_AddCommand("menu_single_player_save_load", SavedGames_Load);
+    mi.Cmd_AddCommand("menu_single_player_save_delete_confirm", SavedGames_AskDelete);
+    mi.Cmd_AddCommand("menu_single_player_save_delete", SavedGames_Delete);
+    mi.Cmd_AddCommand("menu_single_player_save_keep", SavedGames_Keep);
+    mi.Cmd_AddCommand("menu_autosave", SavedGames_Autosave_f);
+}
+
+/* Escape answers the question with No, then leaves the screen: one step back each, as the buttons do. */
+static void SavedGames_KeyEvent(int key, bool down) {
+    if (!down || !sg.f.LoadSavedGameScreen) return;
+    if (UI_DialogWar3Visible(&sg.ask)) {
+        if (key == SG_KEY_ESCAPE) SavedGames_Keep();
+        return;
+    }
+    if (key == SG_KEY_ENTER) SavedGames_Load();
+    else if (key == SG_KEY_ESCAPE) mi.Cmd_ExecuteText("menu_game\n");
+    else if (key == SG_KEY_UP && sg.list.selected > 0) SavedGames_Select(sg.list.selected - 1);
+    else if (key == SG_KEY_DOWN) SavedGames_Select(sg.list.selected + 1);
+}
+
+uiScreen_t savedGamesScreen = {
+    .name = "saved-games",
+    .left = sg_left,
+    /* LoadSavedGameScreen.fdf anchors its list and map pane where LocalMultiplayerJoin.fdf does; its pose frames them */
+    .glue = { .panel = UI_GLUE_BATTLENET_CUSTOM },
+    .load = SavedGames_LoadScreen,
+    .init = SavedGames_Init,
+    .refresh = SavedGames_Refresh,
+    .draw = SavedGames_Draw,
+    .key_event = SavedGames_KeyEvent,
+};

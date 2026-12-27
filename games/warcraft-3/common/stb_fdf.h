@@ -184,13 +184,17 @@ typedef struct {
 /* -------------------------------------------------------------------------- */
 #ifndef UIFRAMEDEF_S_DEFINED
 #define UIFRAMEDEF_S_DEFINED
+/* What a click on a frame runs. Longer than a name: the longest command, Save Replay's Yes, holds a file name of up to 63
+ * characters, and 80 cut it. */
+typedef char uiCommand_t[160];
+
 struct uiFrameDef_s {
     uintptr_t camera_event_instance_id;
     frameDef_t const *Parent;
     FRAMETYPE Type;
     UINAME Name;
     UINAME TextStorage;
-    UINAME OnClick;
+    uiCommand_t OnClick;
     cstring_t Text, Tip, Ubertip;
     float Width, Height;
     color32_t Color;
@@ -302,6 +306,7 @@ struct uiFrameDef_s {
     } Slider;
     struct {
         float Border;
+        float RowHeight; /* 0: as high as a line of the list's font */
         UINAME ScrollBar;
         UINAME FetchCommand;
         bool SelectFirst; /* preselect a row even with an edit target */

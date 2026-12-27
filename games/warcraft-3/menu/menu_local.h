@@ -126,10 +126,14 @@ void UI_EditboxClearFocusOnMiss(void);
 void UI_MapListSelectRow(frameDef_t const *frame, float fdf_x, float fdf_y);
 bool UI_MapListIsDoubleClick(uiMapListState_t const *state, uint32_t index, uint32_t now);
 void UI_MapListScroll(frameDef_t const *frame, bool scroll_up);
-/* Rows and selection of the screens' map lists (menu_map_list.c) */
+/* Rows and selection of the screens' map lists, and the panes of the two load screens (menu_map_list.c) */
+#define UI_FILE_LIST_ROWS 14 // rows; of UI_LIST_ROW_HEIGHT in retail's FileListFrame, 0.325 high less UI_LIST_INSET twice
 bool UI_SetMapListRow(uiMapListState_t *list, uint32_t index, uiMapListItem_t const *item);
 uint32_t UI_MapListStep(uiMapListState_t const *list, uint32_t index);
 void UI_MapListReveal(uiMapListState_t *list, uint32_t visible_rows);
+void UI_MapListGlide(uiMapListState_t *list, int msec);
+void UI_SetFileListRows(frameDef_t *list);
+frameDef_t *UI_FillContainer(frameDef_t *container, frameDef_t const *template_root);
 drawText_t UI_FrameText(frameDef_t const *frame, rect_t const *rect);
 /* How large a text is (menu_text_size.c) */
 cstring_t UI_FontFile(cstring_t name);
@@ -195,6 +199,7 @@ void UI_BindMapList(frameDef_t *frame,
 void UI_LayoutMapInfoPane(frameDef_t *frame);
 struct MapInfoPane_s;
 void UI_ShowMapInfoAuth(struct MapInfoPane_s const *pane, bool shown);
+void UI_ShowPaneMap(struct MapInfoPane_s const *pane, uiMapListItem_t const *map); /* menu_map_list.c */
 frameDef_t *UI_MapPreviewNote(struct MapInfoPane_s const *pane, cstring_t name);
 bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info, bool lobby);
 void UI_ParseTrigStrings(cstring_t text, mapInfo_t *info);

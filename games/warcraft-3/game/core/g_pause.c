@@ -129,7 +129,7 @@ static void G_PauseSet(gameClient_t const *by) {
     level.pause.by = by ? (uint8_t)(by->ps.number + 1) : 0;
     level.pause.referee = by && G_PauseReferee(by);
     if (!by) level.pause.waiting = 0; /* Resume Game ends the wait, leaving the server's slots intact. */
-    G_EndSaveSplash(); /* no frame runs while paused to take the box down; the pause's dim replaces the save's */
+    G_EndSaveSplash(); /* the pause's dim replaces the save's, and the box would lie over the pause */
     FOR_LOOP(i, game.max_clients) game.clients[i].ps.cinefade = by ? WC3_PAUSE_DIM : 0.0f;
     G_RefreshPauseState();
     FOR_LOOP(i, game.max_clients) {
@@ -200,6 +200,7 @@ void G_PausedFrame(uint32_t msec) {
     FOR_LOOP(i, game.max_clients)
         if (UI_AgeTextMessages(game.clients + i, msec)) game.clients[i].presentation_dirty = true;
     PauseWriteMessages();
+    G_RunSaveSplash(msec);
     G_UpdateTimerDialogs();
     G_RunAllyPlans(true);
     G_PausedScriptTurns(msec);

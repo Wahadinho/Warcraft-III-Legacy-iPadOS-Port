@@ -9,6 +9,8 @@ ToolTipDesc=0.011
 LeaderBoard=0.010
 // Deliberately not the stock 0.011, so a test sees the hover label's font come from this file.
 UnitTipUnitName=0.012
+// Deliberately not the stock 0.013, so a test sees the rows of the save and replay lists come from this file.
+MapListBoxItem=0.012
 
 [Hotkeys]
 GAMEOVER_CONTINUE='C'

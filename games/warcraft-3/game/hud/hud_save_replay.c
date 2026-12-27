@@ -1,7 +1,7 @@
 /*
  * hud_save_replay.c - the score screen's Save Replay panel and its Yes/No box (issue #843), as 1.29.2 showed them
  * (docs/architecture/replays.md#save-replay): ScoreScreen.fdf's SaveReplayPanel over the score screen, the replays
- * folder's replays newest first in MapListBox's chooser, a click on one filling the name box; the box asking before
+ * folder's replays newest first in hud_file_list.c's list, a click on one filling the name box; the box asking before
  * an overwrite or a delete is Glue\DialogWar3.fdf's with its question icon. The commands are g_score_replay.c's.
  */
 
@@ -29,7 +29,6 @@ static bool ReplayPanelReady(void) {
      * saved; the client keeps both up to date as the viewer types and picks (uiEditBox_t, uiListBox_t). */
     p->SaveReplayFileEditBox->Edit.EnterTarget = p->SaveReplayFileEditBox->Edit.Enables = p->SaveReplaySaveButton;
     hud.replay_list.ListBox.Enables = p->SaveReplayDeleteButton;
-    hud.replay_list.Font.LabelFlags |= UILABEL_ICONS;
     return true;
 }
 
@@ -79,7 +78,6 @@ void UI_HideSaveReplay(edict_t *ent) { UI_CloseWindow(ent, BZ_WC3_WINDOW_SAVE_RE
  * replay's name for its %s. Yes closes the box and sends `yes`; No only closes it, leaving the panel as it was. */
 bool UI_AskSaveReplay(edict_t *ent, cstring_t key, cstring_t name, cstring_t yes) {
     DialogWar3_t box;
-    cstring_t message, at;
     if (!ent || !ent->client) return false;
     UI_SetCurrentClient(ent->client);
     UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf"); /* YES and NO resolve as DialogWar3.fdf loads */
@@ -88,9 +86,7 @@ bool UI_AskSaveReplay(edict_t *ent, cstring_t key, cstring_t name, cstring_t yes
         UI_SetCurrentClient(NULL);
         return false;
     }
-    message = UI_GetString(key), at = strstr(message, "%s");
-    if (at) UI_SetText(box.DialogText, "%.*s%s%s", (int)(at - message), message, name, at + 2);
-    else UI_SetText(box.DialogText, "%s", message);
+    UI_SetFileQuestion(box.DialogText, key, name);
     UI_CenterFrame(box.DialogWar3); /* the FDF gives it no anchor; the glue centred it on the screen */
     /* HACK: the FDF gives its DialogBackdrop no anchors, as GameSaveSplashDialog's (hud_save_splash.c); the client
      * draws a backdrop by its own bounds only, so it is pinned to the dialog's. */

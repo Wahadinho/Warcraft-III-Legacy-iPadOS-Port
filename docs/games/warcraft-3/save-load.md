@@ -28,7 +28,7 @@ runtime-only fields does not change the save format version.
 
 The WC3 game module owns save/load. `GetGameAPI()` exposes `SaveGame` and `LoadGame` callbacks through `server/game.h`. Player-facing menu saves continue to use `gi.SavePath`; untrusted JASS `SaveGame` and `LoadGame` are resolved through `gi.ScriptSavePath` into a **separate engine-owned session sandbox**. Scripted save and load requests are deferred to VM-safe/session boundaries (see Scripted zone saves below).
 
-Successful in-game quick saves and saves submitted from the save menu display a brief “Game saved.” HUD notice. Both paths share `menu_save_named`, so failed writes do not show a success notice.
+A quick save and one from the save menu show 1.29.2's "Saving Game..." box for a moment and say nothing after it, as there; one that could not be written says so in the error line ([the box](in-game-menu.md#before-a-save-is-replaced-or-deleted)). Both paths share `menu_save_named`.
 
 `WriteGame()` writes the current game state to a versioned binary file. The file contains:
 
@@ -1486,16 +1486,17 @@ Button commands may contain `{ControlName}` placeholders. `client/cl_window.c` e
 state and escapes `"` / `\` before forwarding the command. The WC3 panel therefore uses:
 
 ```text
-Esc -> Save Game -> type name -> menu_save_named "{SaveGameFileEditBox}"
+Esc -> Save Game -> type name -> menu_save_ask "{SaveGameFileEditBox}" -> menu_ask_yes, when a save has that name
 Esc -> Load Game -> select row -> menu_load_named "{<transient list control name>}"
 ```
 
 The list payload may name an edit target. Selecting a saved-game row copies its hidden basename into `SaveGameFileEditBox`, allowing
-the same Save action to overwrite that slot or save an amended name.
+the same Save action to overwrite that slot, after [a question](in-game-menu.md#before-a-save-is-replaced-or-deleted), or save an
+amended name.
 
 The gameplay Save/Load dialog serializes Blizzard's `EscMenuSaveGamePanel` directly. Its `FileListFrame` is an intentionally empty
-placeholder populated by retail code, so Open Work Work instantiates the authored `MapListBox` backdrop and scrollbar there and adds a
-native `FT_LISTBOX` state child constrained by its anchors. The panel is hosted inside the shared Esc-menu backdrop, and the FDF remains
+placeholder populated by retail code, so Open Work Work instantiates the authored `DecoratedMapListBox` backdrop and scrollbar there, as
+1.29.2 does ([the file list](in-game-menu.md#the-file-list)), and adds a native `FT_LISTBOX` state child constrained by its anchors. The panel is hosted inside the shared Esc-menu backdrop, and the FDF remains
 the geometry source of truth. The transient client owns list selection, scrolling, and edit state while the
 modal is open; gameplay code only fills data, visibility, enable state, and click handlers.
 
@@ -1511,12 +1512,12 @@ filesystem modification time, newest first. Equal modification times fall back t
 ordering. This keeps recently written or overwritten saves at the top even when the player replaces the timestamp with a custom name.
 The list is exposed to game modules through `gi.ListSaves`. The WC3 menu only publishes entries for which `G_GetSaveMap()` can read a map identity.
 Load Game shows the [automatic saves](automatic-saves.md) before the player's own and opens on the newest of all; Save Game shows only the player's own. The rows are one text of up to 8 KB (`MAX_LIST_FETCH_TEXT`). `UI_SetText` cut it after 1 KB, about 15 saves, until #2968.
-Spaces within manually entered save names are preserved in save enumeration and quoted load commands; tests cover directory enumeration and quoted command parsing. The basename `quick` is rendered as `Quick Save`, preserving the F6/console quick slot alongside named files.
+Spaces within manually entered save names are preserved in save enumeration and quoted load commands; tests cover directory enumeration and quoted command parsing. The server reads the words of a client's command as the console does (`Cmd_NextWord`, `common/cmd_words.h`). Until #3468 it took a quote for a space, so "Basis one" was written as `Basis.sav`, over the save of "Basis two" (`server_net.a_name_in_quotes_is_one_word_of_a_clients_command`). The basename `quick` is rendered as `Quick Save`, preserving the F6/console quick slot alongside named files.
 
 Menu-entered names are trimmed, optional `.sav` is removed, length is capped to `CMDARG_LEN - 1`, and path/control characters are
-rejected. `Quick Save` normalizes back to `quick`. Saving an existing basename currently overwrites it immediately. Delete removes the
-selected basename through the filesystem import and replaces the same unique Save window, preserving modal ownership while refreshing
-the rows. The authored overwrite-confirm panel remains disabled.
+rejected. `Quick Save` normalizes back to `quick`. Saving over an existing basename and deleting one
+[ask first](in-game-menu.md#before-a-save-is-replaced-or-deleted). Delete removes the selected basename through the filesystem
+import and replaces the same unique Save window, preserving modal ownership while refreshing the rows.
 
 Loading remains a session boundary. `menu_load_named` calls `G_RequestLoadGameNamed()`, which queues `MenuAction("load", name)`. The
 client resolves the saved map and calls `SV_LoadGame()` on the following frame, after the gameplay-window callback has returned. Do
@@ -1543,7 +1544,7 @@ build/bin/openwarcraft3 -data "data/Warcraft III" +load chapter-01
 
 `FS_SavePath()` resolves saves below the same per-user directory as config: `$XDG_DATA_HOME/warcraft-3/saves/<name>.sav` on Unix when `XDG_DATA_HOME` is set to an absolute path, otherwise `~/.local/share/warcraft-3/saves/<name>.sav`; Windows uses `%APPDATA%/warcraft-3/saves/<name>.sav`. macOS follows the Unix XDG/fallback rule rather than `~/Library/Application Support`. If no writable per-user data directory is available, config and saves fall back to `share/warcraft-3/config/` and `share/warcraft-3/saves/`. The save filename may not contain `/` or `\`. A multiplayer game saves into `saves/multiplayer/` instead (`FS_MultiplayerSavePath`, `SESSION_SAVE_MULTIPLAYER`), which its panel alone lists: [multiplayer saves](multiplayer-save-load.md).
 
-The ESC Save Game and Load Game panels issue the named `menu_save_named` / `menu_load_named` commands described above. The shipped
+The ESC Save Game and Load Game panels issue the `menu_save_ask` / `menu_load_named` commands described above. The shipped
 config still binds `F6` to `save quick`; `F9` remains the quest log shortcut. Console `save <name>` / `load <name>` continue to use the
 same files, so a named ESC-menu save is also loadable from the console and vice versa.
 
@@ -2033,42 +2034,48 @@ must leave no typed records attached.
 
 ## Frontend Load Saved Game (RoC and TFT)
 
-`Single Player -> Load Saved Game` opens a frontend save chooser in both editions.
-The button opens the browser even when the save directory is empty, so an empty
-list can explain its state instead of appearing unresponsive. The chooser uses
-the same `FS_ListSaves()` ordering and names as the in-game ESC Load Game list,
-and the authored `MapListBox` control/skin. It does not enumerate files from
-inside the menu module: `menuImport_t` receives bounded engine callbacks for
-listing basenames, checking a save's map identity, deletion, and starting the
-load. Invalid names and saves with unreadable/incompatible headers are not
-listed. `quick` is displayed as `Quick Save` without changing its slot identity.
-The panel is `menu/screens/saved_games.c`. Under the list a pop-up sets how often
-a solo game [saves itself](automatic-saves.md), and a line counts the saves that
-another version of the game made (`SaveIsForeign`).
+`Single Player -> Load Saved Game` opens 1.29.2's page `LoadSavedGameScreen.fdf` in both editions (`menu/screens/saved_games.c`,
+its frames bound by `menu/generated/load_saved_game_screen.h`): the saves in its [file list](in-game-menu.md#the-file-list) on the
+left, the selected save's map in the map pane on the right as the custom game shows it, Load Game and Back. Until #3468 it was a bare
+list in the middle of the Single Player screen, with English words. Measured in 1.29.2 on 2026-12-26 at 1024x768 with six saves of
+(2)PlunderIsle: the newest is picked as the page opens, a click picks another, Escape goes back to the Single Player menu, and a map
+without a preview shows the question mark. 1.29.2 has no Delete here.
 
-The newest save is selected as the panel opens, and the selection stays while
-the list is read again. Load Game and Delete are disabled without a row.
-Load revalidates the chosen slot before queuing
+What ours adds stands in the page's empty strip under the list, whose lower edge leaves room for one row: Delete, as on the game's own
+Save Game page, and how often a solo game [saves itself](automatic-saves.md), with the pop-up at the place and height of View Replay's
+Automatically Save Replays. The list's last row, without a picture and not to be picked, says how many saves another version of the
+game made (`SaveIsForeign`), or that there are none: the button opens the page with an empty folder too.
+
+The list has the order and the names of the in-game Load Game list (`FS_ListSaves()`), the automatic saves first. The menu module
+does not read the folder itself: `menuImport_t` receives bounded engine callbacks for listing basenames, checking a save's map
+identity, deletion, and starting the load. Invalid names and saves with unreadable/incompatible headers are not listed. `quick` is
+displayed as `Quick Save` without changing its slot identity. A save whose map is not on this computer shows the map's file name and
+1.29.2's `UNKNOWNMAP_DESCRIPTION`; a Frozen Throne campaign's seen from Reign of Chaos has only the name, as its archive is mounted
+when it is loaded.
+
+The selection stays while the list is read again. Load Game and Delete are disabled without a save, and the page takes no command
+while its question is open. Load revalidates the chosen slot before queuing
 `MenuAction("load", name)` on the client, which resolves the saved map and
 restores it through `SV_LoadGame()` at the next frame boundary. No serializer,
 map transition, or console command constructed from a filename runs within the
 menu callback. The WC3 menu enables expansion archives for a save targeting a
 built-in `Maps\\FrozenThrone\\Campaign` map before it queues the client load,
-even if the frontend was opened in RoC mode. Delete first shows a confirmation
-dialog, then calls
-`FS_DeleteSave()`, which removes the main `.sav`, its local control-group
+even if the frontend was opened in RoC mode. Delete first asks with 1.29.2's
+`DELETE_MESSAGE` and the save's name; No and Escape keep the save and the selection.
+Yes calls `FS_DeleteSave()`, which removes the main `.sav`, its local control-group
 companion, and the bound script-save scope; the list is refreshed afterwards.
-Back returns to Single Player without loading anything. Save files are shared
+Back and Escape return to Single Player without loading anything. Save files are shared
 across the two frontend editions; they are not copied into separate RoC/TFT
 stores. The save/map validation and runtime still determine compatibility.
 
 Manual check in both editions: open Load Saved Game with no saves, create a
 named save and a quick save from gameplay, return to the main menu, select each
-slot and load, scroll a list longer than 12 rows, cancel deletion, delete a
+slot and load, scroll a list longer than 14 rows, cancel deletion, delete a
 slot and verify that it disappears. A stale/invalid save must not crash or
-start a new map. Fixture-backed menu tests cover invalid and unreadable-save
-filtering, Quick Save naming, load dispatch, edition selection, and delete
-refresh. They do not exercise archive restoration or rendered retail layout.
+start a new map. `menu_saved_games.*` (`games/warcraft-3/tests/test_menu_saved_games.c`) and
+`menu_fdf.saved_game*` cover the order, the pane, the rows' measures, invalid and
+unreadable-save filtering, Quick Save naming, load dispatch, edition selection, and delete
+refresh. They do not exercise archive restoration.
 
 ## Optional component attachments (version 107)
 

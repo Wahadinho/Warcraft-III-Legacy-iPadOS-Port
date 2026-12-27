@@ -16,7 +16,7 @@ crash, a power cut or a forgotten save cost the whole mission.
   *Every 15 minutes* (`sv_autosave`, minutes, 0 for never). Off means none at a mission's beginning either.
 - Nothing is said when one is made. Only when it could not be written, for example on a full disk, does the error line
   say so.
-- When the folder holds saves of another version of the game, a line under the main menu's list says how many. They
+- When the folder holds saves of another version of the game, the last row of the main menu's list says how many. They
   cannot be loaded ([why](save-load.md#save-compatibility-policy)) and were left out without a word before.
 
 The switch stands under the list it fills, as *Automatically Save Replays* stands in View Replay
@@ -49,7 +49,7 @@ one listens.
 
 The game asks the server for an ordinary named save (`SESSION_SAVE_NAMED`), so the file, its control groups and its folder
 are the same as of any other. `G_AutosaveCheckpoint` answers the server's two calls about it, so that the map's event and
-"Game saved." are left out. Then `autosave_prune` deletes the automatic saves after the third.
+the "Saving Game..." box are left out. Then `autosave_prune` deletes the automatic saves after the third.
 
 The name is the mark `~`, the map and the moment (`common/save_names.h`). `WC3_SaveIsAutomatic` asks for both the mark and
 the moment, and a name typed in the Save Game panel loses the mark, so a player's save never counts as an automatic one.
@@ -83,12 +83,10 @@ do not stop. The picture and the camera run beside the server on a thread of the
 ## Not done
 
 - Multiplayer. [Host transfer](../../architecture/host-migration.md) keeps a LAN game going when its host is lost.
-- The Esc menu's Load panel has no room for the line about other versions.
-- 1.29.2 has a screen of its own for *Load Saved Game* (`LoadSavedGameScreen.fdf`) with a pane for the save's map. Ours is
-  a panel in the Single Player menu.
+- The Esc menu's Load panel does not tell of saves of other versions.
 
 ## Tests
 
 `wc3_autosave.*` (`games/warcraft-3/game/tests/t_autosave.c`): when, when not, what is kept, the lists. `wc3_save.*` in
 `t_save_bytes.c`: the format. `menu_saved_games.*` (`games/warcraft-3/tests/test_menu_saved_games.c`): the main menu's list,
-its pop-up and the line about other versions.
+its pop-up and the row about other versions.

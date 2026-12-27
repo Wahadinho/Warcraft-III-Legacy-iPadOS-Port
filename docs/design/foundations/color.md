@@ -12,6 +12,10 @@ tokens:
     disabled: "#808080"
     shadow: "rgb(0 0 0 / 90%)"
     denied: "#e6e6ff"
+  lists:
+    picked: "rgb(0 0 255 / 60%)"
+    picked-text: "#ffcc00"
+    hover: "rgb(128 128 240 / 14%)"
   bars:
     own: "#20e020"
     ally: "#1ce6b9"
@@ -66,6 +70,10 @@ tokens:
 code:
   games/warcraft-3/game/hud/hud_deny_text.c:
     colors.denied: fallback_color
+  games/warcraft-3/common/ui_constants.h:
+    lists.picked: UI_LIST_PICKED_BAR
+    lists.picked-text: UI_LIST_PICKED_TEXT
+    lists.hover: UI_LIST_HOVER_BAR
   games/warcraft-3/common/health_bar_colors.h:
     bars.own: BARS_OWN
     bars.ally: BARS_ALLY
@@ -156,6 +164,20 @@ blindness.
 | Ally | `{bars.ally}` | `{bars-safe.ally}` |
 | Neutral, creeps too | `{bars.neutral}` | `{bars-safe.neutral}` |
 | Enemy | `{bars.enemy}` | `{bars-safe.enemy}` |
+
+## Lists
+
+A list of files is the same in the game and in the main menu: saves, replays, multiplayer saves.
+
+| Token | Means |
+|---|---|
+| `{lists.picked}` | the bar over the whole picked row |
+| `{lists.picked-text}` | the picked row's name. The others are `{colors.value}` |
+| `{lists.hover}` | the row under the pointer, on top of the picked row's bar too |
+
+The bar and the name's color say it together, so a player who sees no blue still finds the picked row by its bright bar.
+They are 1.29.2's, measured on its save page. Rows that say something and can't be picked, as an empty list's, have no
+bar.
 
 ## Launcher, World Editor and website
 

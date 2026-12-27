@@ -238,16 +238,18 @@ TEST(wc3_autosave, switched_off_a_mission_is_not_saved_either) {
     asv_end();
 }
 
-/* Nobody asked for the save, so nothing is said about it. A player's own save is announced as before. */
+/* Nobody asked for the save, so nothing is said about it. A player's own save shows its box. */
 TEST(wc3_autosave, it_goes_by_without_a_word) {
     asv_begin("5");
     T_ASSERT(run_test_jass("function main takes nothing returns nothing\nendfunction\n"));
     asv_play(5 * ASV_MINUTE + FRAMETIME);
     T_EQ(asv.asked, 1u);
     T_STREQ(asv.said, "");
-    T_ASSERT(!G_AutosaveRuns());
+    T_ASSERT(!G_AutosaveRuns() && !level.mp_save.splash);
     gi.RequestSession(SESSION_SAVE_NAMED, "mine");
-    T_STREQ(asv.said, "Game saved.");
+    T_ASSERT(level.mp_save.splash);
+    T_STREQ(asv.said, "");
+    G_EndSaveSplash();
     asv_end();
 }
 
@@ -346,7 +348,8 @@ static void asv_open_panel(cstring_t command) {
     hud.menu.EscMenuMainPanel = UI_Spawn(FT_FRAME, NULL);
     hud.menu.EscMenuBackdrop = UI_Spawn(FT_FRAME, hud.menu.EscMenuMainPanel);
     hud.save_menu.EscMenuSaveGamePanel = hud.save_menu.EscMenuSaveLoadContainer = &part;
-    hud.save_list_art.MapListBox = hud.save_list_art.MapListBoxBackdrop = hud.save_list_art.MapListScrollBar = &part;
+    hud.save_list_art.DecoratedMapListBox = hud.save_list_art.MapListBoxBackdrop = &part;
+    hud.save_list_art.MapListScrollBar = &part;
     hud.save_menu.SaveOnly = hud.save_menu.LoadOnly = hud.save_menu.SaveGameFileEditBox = &part;
     hud.save_menu.SaveGameFileEditBoxText = UI_Spawn(FT_TEXT, hud.menu.EscMenuBackdrop);
     hud.save_menu.SaveGameSaveButton = hud.save_menu.SaveGameCancelButton = &part;
@@ -354,7 +357,7 @@ static void asv_open_panel(cstring_t command) {
     hud.save_menu.LoadGameLoadButton = &part;
     hud.save_menu.LoadGameCancelButton = UI_Spawn(FT_GLUETEXTBUTTON, hud.menu.EscMenuBackdrop);
     UI_InitFrame(&hud.save_list, FT_LISTBOX);
-    UI_SetParent(&hud.save_list, hud.save_list_art.MapListBox);
+    UI_SetParent(&hud.save_list, hud.save_list_art.DecoratedMapListBox);
     G_ClientCommand(&g_edicts[0], 1, (cstring_t[]){ command });
 }
 
@@ -371,17 +374,22 @@ TEST(wc3_autosave, the_load_list_shows_them_apart_and_opens_on_the_newest) {
     asv_put("~Human02_2026-01-01_10-00-00");
     asv_put("mine");
     asv_open_panel("menu_load_game");
-    T_STREQ(hud.save_list.Text,
-            "Automatic: Human02_2026-01-01_10-00-00\t~Human02_2026-01-01_10-00-00\n"
-            "Automatic: Human01_2026-01-01_09-00-00\t~Human01_2026-01-01_09-00-00\n"
-            "mine\tmine\n"
-            "Quick Save\tquick");
+    uint32_t const icon = UI_LoadTexture("ui\\widgets\\glues\\icon-file.blp", false); /* before each name (#3468) */
+    char rows[512];
+    snprintf(rows, sizeof(rows),
+             "<Icon,%u> Automatic: Human02_2026-01-01_10-00-00\t~Human02_2026-01-01_10-00-00\n"
+             "<Icon,%u> Automatic: Human01_2026-01-01_09-00-00\t~Human01_2026-01-01_09-00-00\n"
+             "<Icon,%u> mine\tmine\n"
+             "<Icon,%u> Quick Save\tquick", icon, icon, icon, icon);
+    T_ASSERT(icon);
+    T_STREQ(hud.save_list.Text, rows);
     T_EQ(hud.save_list.ListBox.Selected, 2u);
     asv_put("~Human02_2026-01-01_10-05-00");
     asv_open_panel("menu_load_game");
     T_EQ(hud.save_list.ListBox.Selected, 0u);
     asv_open_panel("menu_save_game");
-    T_STREQ(hud.save_list.Text, "mine\tmine\nQuick Save\tquick");
+    snprintf(rows, sizeof(rows), "<Icon,%u> mine\tmine\n<Icon,%u> Quick Save\tquick", icon, icon);
+    T_STREQ(hud.save_list.Text, rows);
     remove(asv.file);
     hud.menu = old_menu, hud.save_menu = old_save_menu;
     asv_end();
@@ -400,7 +408,7 @@ TEST(wc3_autosave, a_long_list_is_whole) {
     T_ASSERT(strlen(hud.save_list.Text) > 1024);
     cstring_t const last = strrchr(hud.save_list.Text, '\n');
     T_NOT_NULL(last);
-    T_STREQ(last ? last + 1 : "", "NightElf04_2026-01-01_00-00-00\tNightElf04_2026-01-01_00-00-00");
+    T_STREQ(last ? strchr(last, '>') : "", "> NightElf04_2026-01-01_00-00-00\tNightElf04_2026-01-01_00-00-00");
     remove(asv.file);
     hud.menu = old_menu, hud.save_menu = old_save_menu;
     asv_end();

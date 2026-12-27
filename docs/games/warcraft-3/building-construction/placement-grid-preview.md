@@ -13,6 +13,12 @@ structures' dimensions in the existing snapshot fields `pathing_width` and `path
 touches it. Dead buildings and site indicators leave no footprint. The preview has dimensions only,
 so a custom texture with holes can mark more ground than the server's per-texel check.
 
+Trees and other destructables are published the same way, by the extent of their pathing texture as their facing turns it
+(`CM_GetPathTexTransform`). A tree has no collision radius, so before that the client knew of nothing there and drew green
+squares where the order was refused. Hidden ones, those that fell without a death texture and walkable ones (bridges) have
+no footprint. A snapshot holds only the trees that the player sees or has explored, so the squares tell nothing new.
+Tests: `wc3_placement_grid_trees.*`.
+
 Gold-return town halls add one whole-footprint check. If a cursor marked `EF_RESOURCE_RETURN` is
 closer than `WC3_GOLD_MINE_MIN_DISTANCE` (768 world units, centre to centre) to a visible
 `EF_RESOURCE_SOURCE` mine, the entire grid turns red. The server also checks mines outside the
