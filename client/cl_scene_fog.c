@@ -42,3 +42,14 @@ void V_UpdateSceneFog(viewDef_t *view, bool world) {
     view->fogDensity = density;
     view->fogColor = (vec3_t){ red, green, blue };
 }
+
+/* A map sets its fog for the usual camera distance, and the wheel goes far past it: zoomed out, a base lay wholly in the
+ * mist. The player's own zoom takes the fog along, so the ground keeps the clarity it has at the usual distance. A
+ * distance that a script or a cutscene sets leaves the fog where it is, as 1.29.2 does. */
+void V_ZoomSceneFog(viewDef_t *view, float usual) {
+    float const distance = MIN(view->camerastate[0].distance, cl.zoom);
+    if (!view->fogEnable || cl.playerstate.client_ui_state != CLIENT_UI_GAME || usual <= 0.0f || distance <= usual) return;
+    view->fogStart += distance - usual;
+    view->fogEnd += distance - usual;
+    view->fogDensity *= usual / distance;
+}
