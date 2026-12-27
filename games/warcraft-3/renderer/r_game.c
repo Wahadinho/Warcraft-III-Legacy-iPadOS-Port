@@ -1573,9 +1573,10 @@ void R_SetupEnvironmentLighting(void) {
 typedef struct {
     vec3_t origin;
     float angle, scale;
-    uint32_t tilt, class_id;
-    bool sloped;
+    uint32_t tilt, slope_class_id;
 } wc3MatrixPoseKey_t;
+_Static_assert(sizeof(wc3MatrixPoseKey_t) == sizeof(vec3_t) + 2 * sizeof(float) + 2 * sizeof(uint32_t),
+               "wc3MatrixPoseKey_t must have no padding bytes for memcmp");
 
 typedef struct {
     wc3MatrixPoseKey_t key;
@@ -1649,10 +1650,9 @@ static bool R_W3EntityUsesUnitSlope(renderEntity_t const *entity) {
 static void R_W3GetViewEntityMatrix(renderEntity_t const *entity, mat4_t *matrix) {
     if (R_W3ResolveAttachmentMatrix(entity, matrix)) return;
     uint32_t index = R_W3ViewMatrixSceneIndex(entity);
-    bool const sloped = R_W3EntityUsesUnitSlope(entity);
     wc3MatrixPoseKey_t key = { .origin = entity->origin, .angle = entity->angle, .scale = entity->scale,
-                               .tilt = R_W3EffectTilt(entity), .class_id = sloped ? entity->class_id : 0,
-                               .sloped = sloped };
+                               .tilt = R_W3EffectTilt(entity),
+                               .slope_class_id = R_W3EntityUsesUnitSlope(entity) ? entity->class_id : 0 };
     wc3ViewMatrixEntry_t *entry = NULL;
 
     if (index != UINT32_MAX) {
