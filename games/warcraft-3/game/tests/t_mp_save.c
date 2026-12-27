@@ -94,7 +94,7 @@ static void ms_seat(uint32_t map_flags) {
     hud.menu.ReturnButton = UI_Spawn(FT_GLUETEXTBUTTON, hud.menu.MainPanel);
     memset(&ms_placeholder, 0, sizeof(ms_placeholder));
     hud.save_menu.EscMenuSaveGamePanel = hud.save_menu.EscMenuSaveLoadContainer = &ms_placeholder;
-    hud.save_list_art.MapListBox = hud.save_list_art.MapListBoxBackdrop = &ms_placeholder;
+    hud.save_list_art.DecoratedMapListBox = hud.save_list_art.MapListBoxBackdrop = &ms_placeholder;
     hud.save_list_art.MapListScrollBar = &ms_placeholder;
     hud.save_menu.SaveOnly = hud.save_menu.LoadOnly = &ms_placeholder;
     hud.save_menu.SaveGameFileEditBox = &ms_placeholder;
@@ -104,7 +104,7 @@ static void ms_seat(uint32_t map_flags) {
     hud.save_menu.LoadGameLoadButton = &ms_placeholder;
     hud.save_menu.LoadGameCancelButton = UI_Spawn(FT_GLUETEXTBUTTON, backdrop);
     UI_InitFrame(&hud.save_list, FT_LISTBOX);
-    UI_SetParent(&hud.save_list, hud.save_list_art.MapListBox);
+    UI_SetParent(&hud.save_list, hud.save_list_art.DecoratedMapListBox);
     ms_action = SESSION_NONE, ms_arg[0] = '\0', ms_state = 0;
     memset(ms_opens, 0, sizeof(ms_opens)), memset(ms_closes, 0, sizeof(ms_closes));
 }

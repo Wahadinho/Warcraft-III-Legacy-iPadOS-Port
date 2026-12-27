@@ -1383,7 +1383,7 @@ void UI_PopupSelectItem(float fdf_x, float fdf_y) {
             frameDef_t *popup = (frameDef_t *)menu->Parent;
             frameDef_t *title = UI_IsPopupFrameType(popup ? popup->Type : FT_NONE)
                 ? UI_PopupTitleTextFrame(popup) : NULL;
-            char command[160];
+            char command[sizeof(uiCommand_t) + 16]; /* the list's own and the item's number behind it */
             if (title) {
                 UI_SetText(title, "%s", menu->Menu.Items[i].text);
             }

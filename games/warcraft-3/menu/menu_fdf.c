@@ -180,5 +180,5 @@ void UI_BindMapList(frameDef_t *frame,
              "%s", label && label->Font.Name[0] ? label->Font.Name : "MasterFont");
     control->FontSize = label && label->Font.Size > 0 ? label->Font.Size : 0.010f;
     control->TextColor = Theme_ListBoxTextColor();
-    control->SelectedTextColor = Theme_ListBoxSelectedTextColor();
+    control->SelectedTextColor = UI_LIST_PICKED_TEXT;
 }

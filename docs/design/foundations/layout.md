@@ -23,9 +23,14 @@ tokens:
     menu-control-width: "0.1775"
     menu-check-step: "0.029"
     menu-row-step: "0.03925"
+    list-inset: "0.013"
+    list-row: "0.02"
 code:
   games/warcraft-3/game/hud/hud_menu.c:
     layout.dialog-grow: HUD_OPTIONS_GROW
+  games/warcraft-3/common/ui_constants.h:
+    layout.list-inset: UI_LIST_INSET
+    layout.list-row: UI_LIST_ROW_HEIGHT
 examples: [layout.do.html, layout.dont.html]
 sources:
   - resource: UI/FrameDef/UI/EscMenuOptionsPanel.fdf
@@ -77,6 +82,12 @@ number of its own. Do the same: take the gap between two of retail's rows of tha
 
 The in-game Options dialog is `{layout.dialog-width}` wide and `{layout.dialog-height}` high for its list and all of its
 pages. That is `{layout.dialog-grow}` more than retail's, for our larger text and the fuller pages.
+
+## Lists of files
+
+The rows start `{layout.list-inset}` inside the frame on every side and follow each other at `{layout.list-row}`, each
+with the file's picture before its name ([how they are drawn](../../games/warcraft-3/in-game-menu.md#the-file-list)).
+Only complete rows show. The picked row has a color of its own ([Color](color.md#lists)).
 
 ## Do
 

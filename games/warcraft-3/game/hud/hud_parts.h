@@ -23,6 +23,7 @@ void PopulateQuestItems(frameDef_t *container, quest_t const *quest);
 
 frameDef_t *MenuSaveListBox(void); /* hud_menu.c: the save list, NULL until it hangs in the Save panel */
 bool MenuSavePanelReady(void);     /* hud_menu.c */
+void UI_AskGameMenuSave(edict_t *ent, cstring_t name, bool deleting); /* hud_menu.c: the Save page's question */
 
 FRAMEDEF UI_MessageBox(vec2_t const *pos);  /* hud_cinematic.c: the message box moved by a message's JASS x,y */
 void WriteStoredMessageLayer(edict_t *ent); /* hud_cinematic.c */

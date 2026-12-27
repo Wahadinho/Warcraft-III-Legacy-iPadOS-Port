@@ -487,17 +487,8 @@ void MapBrowser_Prepare(void) { mb.origin = LAN_IsSinglePlayerCreate() ? MB_FROM
 
 /* A Warcraft III glue button that opens the browser, for a map list's screen to place. */
 frameDef_t *MapBrowser_OpenButton(frameDef_t *parent) {
-    frameDef_t const *button_template = UI_FindFrame("StandardButtonTemplate");
-    frameDef_t const *text_template = UI_FindFrame("StandardButtonTextTemplate");
-    frameDef_t *button = button_template ? UI_CloneFrameTree(button_template, parent) : NULL;
-    frameDef_t *text = button && text_template ? UI_CloneFrameTree(text_template, button) : NULL;
-    if (!text) return mi.Printf("MapBrowser: no StandardButtonTemplate for the Online Maps button\n"), button;
-    snprintf(button->Name, sizeof(button->Name), "MapBrowserOpenButton");
-    snprintf(text->Name, sizeof(text->Name), "MapBrowserOpenButtonText");
-    button->Text = text->Name;
-    UI_SetSize(button, 0.14f, 0.031f);
-    UI_SetText(text, "Online Maps");
-    UI_SetOnClick(button, "menu_map_browser");
+    frameDef_t *button = UI_CloneButton(parent, &(uiButtonCopy_t){ "MapBrowserOpenButton", "Online Maps", "menu_map_browser" });
+    if (button) UI_SetSize(button, 0.14f, 0.031f);
     return button;
 }
 

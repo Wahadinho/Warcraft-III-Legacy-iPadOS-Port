@@ -732,6 +732,51 @@ TEST(server_net, chat_stringcmd_preserves_spacing_quotes_and_slashes) {
     }
 }
 
+/* A client's line has the words its own console reads in it: a name in quotes is one of them. To the sheet parser a quote
+ * was a space, so a save named "Basis one" reached the game as Basis, the name that "Basis two" got too (#3468). */
+TEST(server_net, a_name_in_quotes_is_one_word_of_a_clients_command) {
+    uint8_t data[2048];
+    sizeBuf_t msg;
+    client_t *client;
+    static struct { cstring_t sent, word; uint32_t words; } const cases[] = {
+        { "menu_save_named \"Basis one\"", "Basis one", 2 },
+        { "menu_save_named \"two  blanks\" yes", "two  blanks", 3 },
+        { "menu_save_named \"say \\\"hi\\\" \\\\ there\"", "say \"hi\" \\ there", 2 },
+        { "menu_save_named \"no // comment\"", "no // comment", 2 },
+        { "menu_save_named \"\"", "", 2 },
+        { "menu_save_named \"never closed", "never closed", 2 },
+        { "  menu_save_named   Maps\\one  // the rest is a comment", "Maps\\one", 2 },
+    };
+
+    reset_server_state(1);
+    client = &svs.clients[0];
+    client->state = cs_spawned;
+    client->edict = &test_edicts[0];
+    test_ge.ClientCommand = test_client_command;
+    SZ_Init(&msg, data, sizeof(data));
+    FOR_LOOP(i, sizeof(cases) / sizeof(cases[0])) {
+        test_command_calls = 0;
+        SZ_Clear(&msg); msg.readcount = 0;
+        MSG_WriteByte(&msg, clc_stringcmd);
+        MSG_WriteString(&msg, cases[i].sent);
+        SV_ParseClientMessage(&msg, client);
+        T_EQ(test_command_calls, 1);
+        T_EQ(test_command_argc, cases[i].words);
+        T_STREQ(test_command_name, "menu_save_named");
+        T_STREQ(test_command_arg, cases[i].word);
+    }
+
+    /* A word longer than its place must not run a command with half of it. */
+    char longer[TOKEN_LEN + 64] = "menu_save_named ";
+    memset(longer + strlen(longer), 'b', TOKEN_LEN + 8);
+    test_command_calls = 0;
+    SZ_Clear(&msg); msg.readcount = 0;
+    MSG_WriteByte(&msg, clc_stringcmd);
+    MSG_WriteString(&msg, longer);
+    SV_ParseClientMessage(&msg, client);
+    T_EQ(test_command_calls, 0);
+}
+
 static uint32_t test_resolved_player;
 static edict_t *test_resolve_client_entity(uint32_t playernum) {
     test_resolved_player = playernum;

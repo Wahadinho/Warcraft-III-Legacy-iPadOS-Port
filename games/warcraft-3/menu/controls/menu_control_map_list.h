@@ -2,6 +2,7 @@
 #define UI_CONTROL_MAP_LIST_H
 
 #define MAP_LIST_SCROLLBAR_WIDTH 0.0125f
+#define MAP_LIST_SHADOW MAKE(color32_t, .r = 0, .g = 0, .b = 0, .a = 230) // 0-255; StandardTemplates.fdf's FontShadowColor
 
 typedef struct {
     rect_t up, down, track, thumb;
@@ -119,6 +120,7 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
     }
 
     row_height = control->RowHeight > 0 ? control->RowHeight : 0.019f;
+    float const scale = row_height / UI_LIST_ROW_HEIGHT; /* this list's row to the one measured in 1.29.2 */
     visible_rows = control->VisibleRows ? control->VisibleRows : (uint32_t)((rect->h - control->InsetY * 2.0f) / row_height);
     content = MAKE(rect_t,
                    rect->x + control->InsetX,
@@ -172,22 +174,16 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
         if (row_rect.y + row_rect.h <= clip.y || row_rect.y >= clip.y + clip.h) {
             continue;
         }
-        if (selected && renderer->DrawImageEx) {
-            rect_t selection = row_rect;
-            selection.x += 0.0025f;
-            selection.y += 0.002f;
-            selection.w -= 0.005f;
-            selection.h -= 0.004f;
+        if (selected && renderer->DrawImageEx) /* the whole row, as in 1.29.2 (#3468); a bright bar smaller than it stood here */
             renderer->DrawImageEx(&MAKE(drawImage_t,
                                         .texture = NULL,
                                         .shader = SHADER_UI,
                                         .alphamode = BLEND_MODE_BLEND,
-                                        .screen = selection,
+                                        .screen = row_rect,
                                         .uv = MAKE(rect_t, 0, 0, 1, 1),
-                                         .color = Theme_ListBoxSelectionColor(),
+                                         .color = UI_LIST_PICKED_BAR,
                                          .flags = DRAW_CLIP,
                                         .clip = clip));
-        }
         if (item->kind == UI_MAP_ITEM_NOTE) {
             rect_t note = row_rect;
             note.x += 0.004f, note.w -= 0.008f;
@@ -196,10 +192,9 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
         }
         UI_MapListRowText(item, selected, text, sizeof(text));
         icon_rect = row_rect;
-        icon_rect.x += 0.004f;
-        icon_rect.y += 0.001f;
-        icon_rect.w = row_height - 0.002f;
-        icon_rect.h = row_height - 0.002f;
+        icon_rect.w = icon_rect.h = UI_LIST_ICON_SIZE * scale;
+        icon_rect.x += UI_LIST_ICON_X * scale;
+        icon_rect.y += (row_height - icon_rect.h) / 2.0f;
         if (renderer->DrawImageEx && item->kind != UI_MAP_ITEM_TEXT) {
             cstring_t const icon_path = item->kind == UI_MAP_ITEM_FOLDER ? "ui\\widgets\\glues\\icon-folder.blp"
                                       : item->kind == UI_MAP_ITEM_PARENT ? "ui\\widgets\\glues\\icon-folder-up.blp"
@@ -245,8 +240,8 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
         }
         text_rect = row_rect;
         /* A bare name starts where a file row's icon does; retail's profile rows carry no icon. */
-        text_rect.x += item->kind == UI_MAP_ITEM_TEXT ? icon_rect.x - row_rect.x : 0.026f;
-        text_rect.w -= 0.028f;
+        text_rect.x += item->kind == UI_MAP_ITEM_TEXT ? icon_rect.x - row_rect.x : UI_LIST_ICON_TEXT_X * scale;
+        text_rect.w -= UI_LIST_ICON_TEXT_X * scale + 0.002f;
         if (item->folder[0]) {
             /* a search result's folder, right of the name in the space the name leaves */
             font_t const *small_font = renderer->LoadFont(UI_FontFile(control->FontName), 9);
@@ -259,6 +254,8 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
                                  .text = text,
                                  .rect = text_rect,
                                  .color = selected ? control->SelectedTextColor : control->TextColor,
+                                 .shadowColor = MAP_LIST_SHADOW,
+                                 .shadowOffset = UI_SHADOW_OFFSET(0.001f, -0.001f), /* and its FontShadowOffset */
                                  .textWidth = text_rect.w,
                                   .lineHeight = 1.0f,
                                   .flags = DRAW_CLIP,

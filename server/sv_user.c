@@ -1,4 +1,5 @@
 #include "server.h"
+#include "common/cmd_words.h"
 #include <stdlib.h>
 
 /* The map player a client plays: its lobby player, or player 0 for a client without one (a game started by `map`). */
@@ -264,7 +265,6 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
     char command[2048];
     uint32_t remaining;
     uint8_t const *start, *end;
-    parser_t p = { 0 };
     if (msg->readcount > msg->cursize) return;
     remaining = msg->cursize - msg->readcount;
     start = msg->data + msg->readcount;
@@ -278,8 +278,8 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
     if (length >= sizeof(command)) return;
     memcpy(command, start, length);
     command[length] = '\0';
-    /* Preserve raw say/say_all chat payloads verbatim: ParserGetToken stripped quotes, collapsed spaces, and ate
-     * "//" comments, mangling map chat commands and exact-match triggers (#2760). */
+    /* Preserve raw say/say_all chat payloads verbatim: read as words, a line lost its quotes, its double spaces and what
+     * follows a "//", which mangled map chat commands and exact-match triggers (#2760). */
     size_t raw_cmd = !strncmp(command, "say ", 4) ? 3 : !strncmp(command, "say_all ", 8) ? 7 : 0;
     if (raw_cmd) {
         size_t const tail_len = length - raw_cmd - 1;
@@ -294,16 +294,13 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
             argc = 2;
         }
     } else {
-        p.tok = p.token;
-        p.str = command;
-        for (cstring_t tok = ParserGetToken(&p); tok && argc < MAX_CMDARGS; tok = ParserGetToken(&p)) {
-            strlcpy(args[argc], tok, sizeof(args[argc]));
+        /* As the client's own console reads the line. The sheet parser took each quote for a space, so a save named
+         * "Basis one" was written as Basis, over the one named "Basis two" (#3468). */
+        for (cstring_t text = command; argc < MAX_CMDARGS && (text = Cmd_NextWord(text, args[argc], TOKEN_LEN)); argc++) {
+            if (strlen(args[argc]) == TOKEN_LEN - 1) return; /* cut: no command with half a word */
             argv[argc] = args[argc];
-            argc++;
         }
-        if (p.error || argc == 0) {
-            return;
-        }
+        if (!argc) return;
     }
     for (ucmd_t *u = ucmds; u->name; u++) {
         if (!strcmp(argv[0], u->name)) {

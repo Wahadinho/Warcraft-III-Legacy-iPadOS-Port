@@ -11,7 +11,6 @@
  * Also ours (#2971): each row says map, players and length beside the name, a search box above the list finds a replay
  * in any folder, a pop-up sorts, and the row below says what Automatically Save Replays keeps and how it names it.
  */
-#include <math.h>
 #include <stdlib.h>
 #include <time.h>
 
@@ -99,17 +98,6 @@ static void ViewReplay_Text(frameDef_t *frame, cstring_t text) {
     if (frame) UI_SetText(frame, "%s", text && text[0] ? text : " ");
 }
 
-/* The container's list or pane: the copy made on an earlier visit, else a new one from the template. */
-static frameDef_t *ViewReplay_Child(frameDef_t *container, frameDef_t *template_root, cstring_t name) {
-    frameDef_t *root = UI_FindChildFrame(container, name);
-    if (!root && template_root) root = UI_CloneFrameTree(template_root, container);
-    if (root) {
-        UI_SetPoint(root, FRAMEPOINT_TOPLEFT, container, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
-        UI_SetPoint(root, FRAMEPOINT_BOTTOMRIGHT, container, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-    }
-    return root;
-}
-
 /* A copy of the label NumPlayersLabel, or of its value, below `parent`; made once per loaded screen. */
 static frameDef_t *ViewReplay_Copy(frameDef_t const *source, frameDef_t *parent, cstring_t name) {
     frameDef_t *copy = UI_FindChildFrame(parent, name);
@@ -177,8 +165,7 @@ static void ViewReplay_BuildFilter(frameDef_t *list) {
 static bool ViewReplay_Build(void) {
     frameDef_t *root;
     if (!vr.f.ViewReplayScreen) return false;
-    if ((root = ViewReplay_Child(vr.f.FileListFrame, vr.list_template.MapListBox, "MapListBox")) &&
-        MapListBox_Bind(&vr.list_box, root)) {
+    if ((root = UI_FillContainer(vr.f.FileListFrame, vr.list_template.MapListBox)) && MapListBox_Bind(&vr.list_box, root)) {
         UI_BindMapList(root, &vr.list, NULL, VR_VISIBLE_ROWS, "menu_replay_select %u");
         FOR_LOOP(i, sizeof(vr_columns) / sizeof(*vr_columns)) root->MapListControl.Columns[i] = vr_columns[i];
         snprintf(root->MapListControl.ActivateCommand, sizeof(root->MapListControl.ActivateCommand),
@@ -186,8 +173,7 @@ static bool ViewReplay_Build(void) {
     }
     ViewReplay_BuildFilter(root);
     vr.note = NULL;
-    if ((root = ViewReplay_Child(vr.f.MapInfoPaneContainer, vr.pane_template.MapInfoPane, "MapInfoPane")) &&
-        MapInfoPane_Bind(&vr.pane, root)) {
+    if ((root = UI_FillContainer(vr.f.MapInfoPaneContainer, vr.pane_template.MapInfoPane)) && MapInfoPane_Bind(&vr.pane, root)) {
         UI_LayoutMapInfoPane(root);
         vr.note = UI_MapPreviewNote(&vr.pane, "ViewReplayNote");
     }
@@ -231,7 +217,6 @@ static void ViewReplay_Show(void) {
     uiMapListItem_t const *row = sel && sel->kind == UI_MAP_ITEM_MAP ? sel : NULL;
     cstring_t note = NULL;
     char text[4096], when[64] = "";
-    PATHSTR preview = "";
     vr.readable = row && mi.ReadReplay(row->path, &vr.hdr);
     memset(&vr.map, 0, sizeof(vr.map));
     if (vr.readable) snprintf(vr.map.path, sizeof(vr.map.path), "%s", vr.hdr.map);
@@ -241,17 +226,7 @@ static void ViewReplay_Show(void) {
     if (row && !vr.readable) /* another version, or not a replay: retail's title for a replay it cannot run */
         note = UI_GetString("REPLAY_CONFIRM");
     ViewReplay_Text(vr.note, note);
-    if (vr.readable) UI_FindMapPreviewTexture(vr.hdr.map, preview, sizeof(preview));
-    UI_ShowMapPreview(vr.pane.MinimapImage, preview);
-    snprintf(text, sizeof(text), "%u", vr.map.players);
-    ViewReplay_Text(vr.pane.MaxPlayersValue, vr.map.players ? text : NULL);
-    if (vr.pane.MaxPlayersIcon) UI_SetHidden(vr.pane.MaxPlayersIcon, !vr.readable); /* retail: no icon without a map */
-    ViewReplay_Text(vr.pane.MapNameValue, vr.map.name);
-    UI_ShowMapInfoAuth(&vr.pane, vr.map.strongSigned);
-    ViewReplay_Text(vr.pane.SuggestedPlayersValue, vr.map.suggestedPlayers);
-    ViewReplay_Text(vr.pane.MapSizeValue, vr.map.mapSize);
-    ViewReplay_Text(vr.pane.MapTilesetValue, vr.map.tileset);
-    ViewReplay_Text(vr.pane.MapDescValue, vr.map.description);
+    UI_ShowPaneMap(&vr.pane, &vr.map);
     snprintf(text, sizeof(text), "%u", vr.hdr.num_players);
     ViewReplay_Text(vr.f.NumPlayersValue, vr.readable ? text : NULL);
     ReplayList_Length(vr.hdr.duration, text, sizeof(text));
@@ -346,13 +321,11 @@ static void ViewReplay_SetSaves(uint32_t index) {
     UI_SetPopupTitle(vr.saves, UI_GetString(vr_saves[index].text));
 }
 
-/* The search follows its box and a few more headers are read each frame. The list glides to where the wheel or the keys
- * scrolled it, as the map browser's does. */
+/* The search follows its box and a few more headers are read each frame. */
 static void ViewReplay_Refresh(int msec) {
     if (vr.search) ViewReplay_SetSearch(UI_EditValue(vr.search));
     if (ReplayList_Read(&vr.list, VR_VISIBLE_ROWS, VR_HEADERS_A_FRAME)) ViewReplay_Update();
-    float const target = (float)vr.list.scroll, diff = target - vr.list.visualScroll;
-    vr.list.visualScroll = fabsf(diff) < 0.001f ? target : vr.list.visualScroll + diff * MIN((float)msec / 90.0f, 1.0f);
+    UI_MapListGlide(&vr.list, msec);
 }
 
 static void ViewReplay_Draw(void) {

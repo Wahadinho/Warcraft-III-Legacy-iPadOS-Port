@@ -3184,7 +3184,7 @@ typedef struct {
  * box. Lives in level_locals_t and not in the save, so a loaded game's players may save again (1.29.2 not measured). */
 typedef struct {
     uint32_t saved;  /* bit per player number: saved once, its Save Game stays disabled */
-    uint32_t splash; /* level.framenum + 1 the box went up on; 0 while it is down */
+    uint32_t splash; /* ms the box stays up, a single-player save's too; 0 while it is down */
     char asked[MAX_PLAYERS][CMDARG_LEN]; /* the name each player number asked to save, until it is written */
 } playerSave_t;
 
@@ -3696,9 +3696,9 @@ void G_PauseMenuShown(edict_t const *ent, bool main);
 // g_mp_save.c
 bool G_MultiplayerSaveAllowed(gameClient_t const *client);
 void G_MultiplayerSave(edict_t *ent, cstring_t name);
-void G_RunSaveSplash(void);
+void G_RunSaveSplash(uint32_t msec);
 void G_EndSaveSplash(void);
-void G_MultiplayerSaveWritten(cstring_t name);
+void G_SaveWritten(cstring_t name);
 void UI_ShowSaveSplash(edict_t *ent, bool saver);
 void UI_HideSaveSplash(edict_t *ent);
 bool UI_ShowSaveReplay(edict_t *ent, cstring_t dir); /* hud/hud_save_replay.c: the score screen's Save Replay */

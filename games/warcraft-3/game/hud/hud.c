@@ -656,7 +656,7 @@ bool UI_BuildFrameForWrite(frameDef_t const *frame,
                 .background = MakeBackdrop(frame),
                 .text = label,
                 .border = frame->ListBox.Border,
-                .itemHeight = frame->Font.Size > 0.0f ? frame->Font.Size * 1.33f : 0.018f,
+                .itemHeight = frame->ListBox.RowHeight > 0.0f ? frame->ListBox.RowHeight : frame->Font.Size > 0.0f ? frame->Font.Size * 1.33f : 0.018f,
                 .editTarget = FindFrameNumber(frame->ListBox.EditTarget, 0),
                 .enables = UI_WrittenTarget(frame, frame->ListBox.Enables),
             };
