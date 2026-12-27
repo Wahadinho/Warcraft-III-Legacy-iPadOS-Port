@@ -4540,11 +4540,11 @@ TEST(wc3_api, command_error_uses_dedicated_replacing_hud_layer) {
     command_error_frame_count = 0;
     command_error_label_count = 0;
     command_error_recipient = NULL;
-    G_Checkpoint(GAME_CHECKPOINT_SAVE_COMMITTED, "quick");
+    G_ShowCommandNotificationText(ent, "The game could not be saved.");
     T_EQ(command_error_header_count, 2);
     T_EQ(command_error_header[1], WC3_LAYER_COMMAND_ERROR);
     T_EQ(command_error_frame_count, 2);
-    T_STREQ(command_error_frames[1].text, "Game saved.");
+    T_STREQ(command_error_frames[1].text, "The game could not be saved.");
     T_EQ(command_error_recipient, ent);
 
     G_CommandErrorReset();
@@ -9114,16 +9114,16 @@ TEST(wc3_api, item_stock_natives_override_and_remove_runtime_stock) {
         "call AddItemToStock(null,'spro',1,2)\n"
         "call RemoveItemFromStock(null,'spro')\n"
         "endfunction"));
-    T_EQ(G_GetStock(shop)->item_count, 1);
-    T_EQ(G_GetStock(shop)->items[0].id, MAKEFOURCC('s','p','r','o'));
-    T_EQ(G_GetStock(shop)->items[0].current, 1);
-    T_EQ(G_GetStock(shop)->items[0].maximum, 2);
+    T_EQ(G_GetStock(shop)->added_item_count, 1);
+    T_EQ(G_GetStock(shop)->added_items[0].id, MAKEFOURCC('s','p','r','o'));
+    T_EQ(G_GetStock(shop)->added_items[0].current, 1);
+    T_EQ(G_GetStock(shop)->added_items[0].maximum, 2);
 
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "call RemoveItemFromAllStock('spro')\n"
         "endfunction"));
-    T_ASSERT(!G_GetStock(shop) || G_GetStock(shop)->item_count == 0);
+    T_ASSERT(!G_GetStock(shop) || G_GetStock(shop)->added_item_count == 0);
 }
 
 /* The stock natives must attach the shop's record themselves: a fresh shop has none until initialization. */
@@ -9135,18 +9135,18 @@ TEST(wc3_api, stock_natives_attach_the_record_on_a_shop_without_stock) {
     T_NULL(G_GetStock(shop));
     G_RemoveItemStock(shop, MAKEFOURCC('s','p','r','o'));
     T_NOT_NULL(G_GetStock(shop));
-    T_EQ(G_GetStock(shop)->item_count, 0);
+    T_EQ(G_GetStock(shop)->added_item_count, 0);
     G_FreeStock(shop);
     G_RemoveUnitStock(shop, MAKEFOURCC('n','m','e','r'));
     T_NOT_NULL(G_GetStock(shop));
-    T_EQ(G_GetStock(shop)->unit_count, 0);
+    T_EQ(G_GetStock(shop)->added_unit_count, 0);
     G_FreeStock(shop);
     uint32_t const old_items = level.stock.item_slots, old_units = level.stock.unit_slots;
     level.stock.item_slots = level.stock.unit_slots = 11; /* Zero map-wide slots would reject the add before attaching. */
     T_ASSERT(G_AddItemStock(shop, MAKEFOURCC('s','p','r','o'), 1, 2));
-    T_EQ(G_GetStock(shop)->item_count, 1);
+    T_EQ(G_GetStock(shop)->added_item_count, 1);
     T_ASSERT(G_AddUnitStock(shop, MAKEFOURCC('n','m','e','r'), 1, 2));
-    T_EQ(G_GetStock(shop)->unit_count, 1);
+    T_EQ(G_GetStock(shop)->added_unit_count, 1);
     level.stock.item_slots = old_items; level.stock.unit_slots = old_units;
 }
 
@@ -9162,16 +9162,16 @@ TEST(wc3_api, unit_stock_natives_override_and_remove_runtime_stock) {
         "call AddUnitToStock(null,'nmer',1,2)\n"
         "call RemoveUnitFromStock(null,'nmer')\n"
         "endfunction"));
-    T_EQ(G_GetStock(shop)->unit_count, 1);
-    T_EQ(G_GetStock(shop)->units[0].id, MAKEFOURCC('n','m','e','r'));
-    T_EQ(G_GetStock(shop)->units[0].current, 1);
-    T_EQ(G_GetStock(shop)->units[0].maximum, 2);
+    T_EQ(G_GetStock(shop)->added_unit_count, 1);
+    T_EQ(G_GetStock(shop)->added_units[0].id, MAKEFOURCC('n','m','e','r'));
+    T_EQ(G_GetStock(shop)->added_units[0].current, 1);
+    T_EQ(G_GetStock(shop)->added_units[0].maximum, 2);
 
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "call RemoveUnitFromAllStock('nmer')\n"
         "endfunction"));
-    T_ASSERT(!G_GetStock(shop) || G_GetStock(shop)->unit_count == 0);
+    T_ASSERT(!G_GetStock(shop) || G_GetStock(shop)->added_unit_count == 0);
 }
 
 TEST(wc3_api, weather_effect_native_preserves_bounds_id_and_enable_state) {

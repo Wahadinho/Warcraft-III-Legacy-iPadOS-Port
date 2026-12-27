@@ -130,6 +130,8 @@ static void V_UpdateEnvironmentLighting(viewDef_t *view, bool world) {
     view->terrainLight = (environLight_t){0};
     view->entityLight = (environLight_t){0};
     V_UpdateSceneFog(view, world);
+    gameCamera_t usual;
+    if (world && CL_GameDefaultCamera(&usual)) V_ZoomSceneFog(view, usual.distance);
     V_UpdateSceneWaterColor(view, world);
     view->minimapWorld = (rect_t){0};
     if (world && *cl.configstrings[CS_MINIMAP_WORLD] && strcmp(cl.configstrings[CS_MINIMAP_WORLD], "default")) {
@@ -413,6 +415,7 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     re->tint = ent->tint_valid ? ent->tint : COLOR32_WHITE;
     re->fade_shadow = ef & EF_FADE_SHADOW;
     re->number = ent->current.number;
+    re->class_id = ent->current.class_id;
     re->pointed = CL_EntityAllowsWorldHover(&ent->current);
     re->hover_bar = ef & EF_HOVER_HEALTH;
     re->hover_value = ent->current.hover_value;

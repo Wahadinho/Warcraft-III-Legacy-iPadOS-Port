@@ -359,7 +359,7 @@ Once recording ends, `G_OfferScoreReplay` in `g_main.c` offers Save Replay to lo
 `wc3ScoreView_t.replay` stays in WAITING until `ClientStorageReady` confirms receipt of this game's replay.
 The panel is ScoreScreen.fdf's `SaveReplayPanel` in a window of its own
 (`hud/hud_save_replay.c`, `BZ_WC3_WINDOW_SAVE_REPLAY`, a presentation window, so it draws over the score screen), its
-list the `MapListBox` chooser the game menu's Save panel uses (`hud/hud_file_list.c`). The commands are
+list the chooser of the game menu's Save panel (`hud/hud_file_list.c`). The commands are
 `g_score_replay.c`'s and answer only the viewer the button was offered to:
 
 | Control | Command | What |

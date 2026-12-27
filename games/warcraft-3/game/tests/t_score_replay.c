@@ -27,7 +27,7 @@ static __typeof__(gi.RequestSession) svr_old_session;
 /* svc_window headers seen since the last unicast: byte svc_window, byte op, long id */
 static uint32_t svr_state, svr_op, svr_id;
 static uint32_t svr_opens, svr_closes, svr_asks; /* the panel opened and closed, the box opened */
-static char svr_rows[1024], svr_name[64], svr_ask[128], svr_yes[128];
+static char svr_rows[1024], svr_name[64], svr_ask[128], svr_yes[160];
 static uint32_t svr_icon; /* the box's DialogIcon image as sent */
 
 static bool svr_finish(void) { return svr_finished; }
@@ -169,6 +169,21 @@ TEST(wc3_score_replay, saving_over_a_replay_asks_first) {
     svr_command(3, yes);
     T_STREQ(svr_read(SVR_OLD), "this game");
     T_EQ(svr_closes, 1u);
+    svr_end();
+}
+
+/* Yes sends the whole name: the button's command was cut at 80 bytes, so a replay with a long name was never overwritten. */
+TEST(wc3_score_replay, the_question_about_a_long_name_holds_all_of_it) {
+    char name[CMDARG_LEN], yes[160];
+    memset(name, 'n', sizeof(name) - 1);
+    name[sizeof(name) - 1] = '\0';
+    svr_begin(true, true);
+    svr_file(name, "an older game");
+    svr_command(2, (cstring_t[]){ "scorescreen_replay_save", name });
+    T_EQ(svr_asks, 1u);
+    snprintf(yes, sizeof(yes), UI_WINDOW_CLOSE_COMMAND_PREFIX "scorescreen_replay_save \"%s\" yes", name);
+    T_STREQ(svr_yes, yes);
+    gi.EditStorage(GAME_STORAGE_REPLAY, GAME_STORAGE_REMOVE, name, NULL); /* svr_end removes only its own three */
     svr_end();
 }
 

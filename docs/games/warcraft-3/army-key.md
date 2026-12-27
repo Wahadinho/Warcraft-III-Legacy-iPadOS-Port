@@ -20,6 +20,11 @@ Code: `G_SelectArmy` and `G_UnitIsArmy` in `games/warcraft-3/game/player/select_
 | | Zeppelins, transport ships and Shades: no weapon, no mana |
 | | an ally's units, also with shared control: his army is his to lead |
 
+Whether a unit gathers is read from its move, not from `resource_goal` (`skills/gathering.c`, `EF_GATHERING`). A unit
+keeps that goal after Stop, Hold Position, a move or an attack, so a Ghoul that had cut one tree stayed out of the army
+for good. The client's drag box that leaves workers out reads the same bit. Tests:
+`wc3_army_key_gatherers.*` (`t_army_key_gatherers.c`).
+
 ## How it selects
 
 - The army takes the place of the selection, in the panel's order: Heroes first, then by priority and level

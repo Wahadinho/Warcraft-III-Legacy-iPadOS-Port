@@ -7,6 +7,7 @@
 #endif
 
 #include "common.h"
+#include "cmd_words.h"
 #include "replay.h"
 
 #define MAX_CMD_TOKENS 64
@@ -324,46 +325,11 @@ bool Cbuf_AddLateCommands(void) {
 cstring_t current_command = NULL;
 
 static void Cmd_TokenizeString(cstring_t text) {
-    cstring_t p = text;
-
     cmd_argc = 0;
     cmd_args[0] = '\0';
     memset(cmd_argv, 0, sizeof(cmd_argv));
-    while (p && *p && cmd_argc < MAX_CMD_TOKENS) {
-        string_t out;
-        size_t len = 0;
-
-        while (*p && isspace((unsigned char)*p)) {
-            p++;
-        }
-        if (p[0] == '/' && p[1] == '/') {
-            break;
-        }
-        if (!*p) {
-            break;
-        }
-        out = cmd_argv[cmd_argc++];
-        if (*p == '"') {
-            p++;
-            while (*p && *p != '"' && len + 1 < MAX_CMD_TOKEN_CHARS) {
-                if (*p == '\\' && (p[1] == '"' || p[1] == '\\')) {
-                    p++;
-                }
-                out[len++] = *p++;
-            }
-            if (*p == '"') {
-                p++;
-            }
-        } else {
-            while (*p
-                   && !isspace((unsigned char)*p)
-                   && !(p[0] == '/' && p[1] == '/')
-                   && len + 1 < MAX_CMD_TOKEN_CHARS) {
-                out[len++] = *p++;
-            }
-        }
-        out[len] = '\0';
-    }
+    while (text && cmd_argc < MAX_CMD_TOKENS && (text = Cmd_NextWord(text, cmd_argv[cmd_argc], MAX_CMD_TOKEN_CHARS)))
+        cmd_argc++;
 }
 
 int Cmd_Argc(void) {

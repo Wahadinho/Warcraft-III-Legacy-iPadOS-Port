@@ -659,7 +659,7 @@ TEST(wc3_shop_sound_feedback, multi_selected_shops_avoid_overlapping_click_ready
     /* 3 multi-selected Mercenary Camps (first camp empty, second & third stocked):
      * 1 click spawns 2 mercenaries and plays 1 InterfaceClick + exactly 1 ForestTrollReady. */
     f.client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 5000;
-    G_ShopStockEntry(camps[0], FS_SLKKey("nftb"), false, NULL);
+    G_ShopStockEntry(camps[0], FS_SLKKey("nftb"), false, false, NULL);
     G_GetStock(camps[0])->units[0].current = 0;
     FOR_LOOP(i, 3) G_DeselectEntity(f.client, vaults[i]);
     FOR_LOOP(i, 3) G_SelectEntity(f.client, camps[i]);

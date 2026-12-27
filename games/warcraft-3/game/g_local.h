@@ -1977,16 +1977,21 @@ typedef struct {
     vec2_t roam; /* LOCUST_SEEKING: the point within Area of the caster it flies to before it picks a target */
 } locustMember_t;
 
-/* Shop-owned stock list retained across patron selection and purchases. */
+/* Shop-owned stock list retained across patron selection and purchases.
+ * Authored Sellitems/Makeitems/Sellunits stay separate from script-added Asid/Asud stock (#3498). */
 typedef struct stock_s {
     component_t component;
     uint32_t item_slots, unit_slots;
     bool items_initialized;
     uint32_t item_count;
     shopStockItem_t items[MAX_SHOP_STOCK];
+    uint32_t added_item_count;
+    shopStockItem_t added_items[MAX_SHOP_STOCK];
     bool units_initialized;
     uint32_t unit_count;
     shopStockItem_t units[MAX_SHOP_STOCK];
+    uint32_t added_unit_count;
+    shopStockItem_t added_units[MAX_SHOP_STOCK];
 } stock_t;
 
 /* Shop command-card authoring context for patron and merchandise slots. */
@@ -2280,7 +2285,6 @@ typedef struct {
     bool blighted; /* one-way destructable presentation state */
     bool pathing_active;
     bool placement_solid;
-    bool loot_processed;
     float occluder_height; /* mutable elevator level, measured above the destructable origin */
 
     uint32_t editor_id;
@@ -2371,7 +2375,8 @@ typedef struct {
 typedef enum {
     AURA_EFFECT_NONE,
     AURA_EFFECT_RECIPIENT,
-    AURA_EFFECT_SOURCE
+    AURA_EFFECT_SOURCE,
+    AURA_EFFECT_ITEM
 } auraEffectRole_t;
 
 /* WC3-owned multi-turn path. Generic search storage is caller-provided; no
@@ -3184,7 +3189,7 @@ typedef struct {
  * box. Lives in level_locals_t and not in the save, so a loaded game's players may save again (1.29.2 not measured). */
 typedef struct {
     uint32_t saved;  /* bit per player number: saved once, its Save Game stays disabled */
-    uint32_t splash; /* level.framenum + 1 the box went up on; 0 while it is down */
+    uint32_t splash; /* ms the box stays up, a single-player save's too; 0 while it is down */
     char asked[MAX_PLAYERS][CMDARG_LEN]; /* the name each player number asked to save, until it is written */
 } playerSave_t;
 
@@ -3696,9 +3701,9 @@ void G_PauseMenuShown(edict_t const *ent, bool main);
 // g_mp_save.c
 bool G_MultiplayerSaveAllowed(gameClient_t const *client);
 void G_MultiplayerSave(edict_t *ent, cstring_t name);
-void G_RunSaveSplash(void);
+void G_RunSaveSplash(uint32_t msec);
 void G_EndSaveSplash(void);
-void G_MultiplayerSaveWritten(cstring_t name);
+void G_SaveWritten(cstring_t name);
 void UI_ShowSaveSplash(edict_t *ent, bool saver);
 void UI_HideSaveSplash(edict_t *ent);
 bool UI_ShowSaveReplay(edict_t *ent, cstring_t dir); /* hud/hud_save_replay.c: the score screen's Save Replay */
@@ -5365,10 +5370,6 @@ bool G_SetDestructableDeadState(edict_t *ent, bool process_death);
 bool G_RemoveDestructable(edict_t *ent);
 bool G_SetDestructableLife(edict_t *ent, float life);
 bool G_RestoreDestructable(edict_t *ent, float life, bool birth);
-uint32_t G_SelectDropItem(droppableItem_t const *entries, uint32_t count, uint32_t roll);
-uint32_t G_SelectRandomTableItem(mapRandomItem_t const *entries, uint32_t count, uint32_t roll);
-mapRandomItemTable_t const *G_FindRandomItemTable(uint32_t table_number);
-void G_SpawnDestructableLoot(edict_t *ent);
 void G_DestructableStartDeathAnimation(edict_t *ent);
 void G_DestructableStartAliveAnimation(edict_t *ent, bool birth);
 

@@ -45,6 +45,7 @@ extern uiScreen_t onlineBrowserScreen;
 extern uiScreen_t customCampaignScreen;
 extern uiScreen_t viewReplayScreen;
 extern uiScreen_t lanLoadScreen;
+extern uiScreen_t savedGamesScreen;
 
 cstring_t LAN_SelectedMapPath(void);
 cstring_t LAN_SelectedMapName(void);
@@ -83,13 +84,9 @@ void SinglePlayerMenu_ChooseProfile(void);
 void SinglePlayerMenu_ConfirmDeleteProfile(void);
 void SinglePlayerMenu_DeleteProfile(void);
 void SinglePlayerMenu_ShowCampaign(void);
-void SinglePlayerMenu_ShowSavedGames(void);
-void SinglePlayerMenu_SelectSavedGame(uint32_t index);
 bool SinglePlayerMenu_PrepareSavedGameMap(cstring_t map);
-void SinglePlayerMenu_LoadSelectedSave(void);
-void SinglePlayerMenu_ConfirmDeleteSave(void);
-void SinglePlayerMenu_DeleteSelectedSave(void);
-void SinglePlayerMenu_SetAutosave(uint32_t minutes); /* menu_autosave: the pop-up's pick, 0 for never (saved_games.c) */
+bool SavedGames_NameSafe(cstring_t name); /* saved_games.c; a profile's name too becomes a file's */
+void SavedGames_RegisterCommands(void); /* menu_single_player_saved_games, its list's and menu_autosave */
 void SinglePlayerMenu_BackCampaign(void);
 void SinglePlayerMenu_LaunchCampaign(cstring_t name);
 void SinglePlayerMenu_LaunchCampaignIndex(uint32_t index);
@@ -155,6 +152,9 @@ void MapFilter_Follow(frameDef_t *box);
 void MapFilter_ShowQuery(cstring_t text);
 bool MapFilter_KeyEvent(int key);
 void MapFilter_RegisterCommands(void); /* menu_maps_search, menu_maps_sort, menu_maps_players */
+/* What UI_CloneButton makes: the frame's name, its label (a string-table key works) and the command it runs. */
+typedef struct { cstring_t name, text, command; } uiButtonCopy_t;
+frameDef_t *UI_CloneButton(frameDef_t *parent, uiButtonCopy_t const *made);
 frameDef_t *UI_ClonePopupMenu(frameDef_t *parent, cstring_t name, cstring_t command);
 frameDef_t *UI_PopupMenuOf(frameDef_t *popup);
 void UI_SetPopupTitle(frameDef_t *popup, cstring_t text);

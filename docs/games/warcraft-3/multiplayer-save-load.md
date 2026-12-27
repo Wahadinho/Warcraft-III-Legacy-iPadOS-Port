@@ -49,10 +49,10 @@ Ours seats a player by name and needs no copy on the guest ([Loading into a lobb
 | The panel lists the multiplayer saves' folder alone, with an empty name and Delete disabled; the game runs on | `MenuSaveStorage`, `MenuSelectSavePanel` (`hud_menu.c`); `GAME_CATALOG_MULTIPLAYER_SAVES`, `GAME_STORAGE_MULTIPLAYER_SAVE` (`common/game_storage.h`) |
 | `menu_save_named` marks the saver in `level.mp_save.saved`, shows every connected client the box and dims every world (`ps.cinefade`, the pause's 0.6), then asks the engine for `SESSION_SAVE_MULTIPLAYER` | `G_MultiplayerSave` (`session/g_mp_save.c`) |
 | The box: `GameSaveSplashDialog.fdf`, centred 0.1 above the screen's centre, its unanchored `DialogBackdrop` pinned to the dialog, white text for the saver, green (0,255,0) for the others; window `BZ_WC3_WINDOW_SAVE_SPLASH` | `UI_ShowSaveSplash`, `UI_HideSaveSplash` (`game/hud/hud_save_splash.c`) |
-| The box comes down at the second frame after the save (the first carries it to every client) or when a pause starts | `G_RunSaveSplash` (from `G_RunFrame`), `G_EndSaveSplash` (from `G_PauseSet`) |
-| No "Game saved." line after it, on any screen (single player keeps its confirmation) | `G_NotifySaveCommitted` (`g_events.c`) |
+| The box comes down at the second frame after the save (the first carries it to every client) or when a pause starts | `G_RunSaveSplash` (from `G_RunFrame`, and from `G_PausedFrame` for single player's), `G_EndSaveSplash` (from `G_PauseSet`) |
+| No line after it, on any screen, in single player neither (#3468, [the box there](in-game-menu.md#before-a-save-is-replaced-or-deleted)) | `G_SaveWritten` (`session/g_mp_save.c`) |
 | The engine writes `<save dir>/multiplayer/<name>.sav` with the game's save alone: no local control groups, no campaign zone storage | `SV_SaveNamed(name, true)` (`server/sv_init.c`), `FS_MultiplayerSavePath` (`common/common.c`) |
-| Once written, the host's save goes to every other connected machine, observers' too, and a guest's to that guest's machine, then leaves the host's folder | `G_MultiplayerSaveWritten` (`session/g_mp_save.c`, from `G_NotifySaveCommitted`), `gi.SendStorage`, `gi.EditStorage` |
+| Once written, the host's save goes to every other connected machine, observers' too, and a guest's to that guest's machine, then leaves the host's folder | `G_SaveWritten` (`session/g_mp_save.c`, from the checkpoint in `g_events.c`), `gi.SendStorage`, `gi.EditStorage` |
 
 `level.mp_save` lives in `level_locals_t` and is not saved: each map starts with nobody having saved, and a loaded game
 lets every player save again, as 1.29.2's does. A quick save (`menu_save_quick`) works in single player only.
@@ -63,7 +63,7 @@ The game's state lives on the host's server, so the host writes every save, a gu
 1.29.2 had it (protocol 52, [network](../../architecture/network.md#save-transfer-protocol-52)):
 
 1. `G_MultiplayerSave` notes the name each player number asked for (`level.mp_save.asked`). When the engine reports
-   the save written (`GAME_CHECKPOINT_SAVE_COMMITTED`), `G_MultiplayerSaveWritten` picks the clients: every
+   the save written (`GAME_CHECKPOINT_SAVE_COMMITTED`), `G_SaveWritten` picks the clients: every
    connected one for the host's own player (`gi.ClientIsLocal`), the saver alone for a guest. A save no player
    asked for, such as the console's, stays where it was written.
 2. `SV_SendStorage` (`server/sv_savexfer.c`) reads the file whole into memory once, packs it once for all of them
@@ -111,7 +111,7 @@ Saves** in Advanced Options for a LAN game; it is off by default, which keeps 1.
 |---|---|---|
 | The checkbox | Open Work Work's own, a copy of the Random Hero row under Visibility; LAN only (single player's custom game greys it out); publishes `WC3_MAP_HOST_SAVES` (bit 24 of the options word, past 1.29.2's map flags) | `AdvancedOptions_AddSaves` (`menu/screens/advanced_options.c`), `common/game_options.h` |
 | Save Game | enabled for the host alone; a guest's and a referee's stay disabled | `G_MultiplayerSaveAllowed` (`session/g_mp_save.c`) |
-| The host's save | written on the host's machine only: no `svc_save_offer` to anyone | `G_MultiplayerSaveWritten` |
+| The host's save | written on the host's machine only: no `svc_save_offer` to anyone | `G_SaveWritten` |
 | The "Saving Game..." box | still on every screen, green on the guests': everyone sees that the game was saved | `G_MultiplayerSave` |
 | When the host leaves or is lost | the game ends for everybody: no guest gets the copy that a [host transfer](../../architecture/host-migration.md) needs | `G_CanHost` (`session/g_host_transfer.c`) |
 | Load | unchanged: the host's server always loaded its own copy. The option rides in the save's lobby options and `level.setup.map_flags`, so a game loaded from such a save keeps it | `saveHeader_t.lobby_options`, `GameSetup_Options` |

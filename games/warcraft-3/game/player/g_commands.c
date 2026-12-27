@@ -3,7 +3,6 @@
 #include <stdlib.h>
 
 #include "g_local.h"
-#include "common/save_names.h"
 #include "hud/command_card_refresh.h"
 #include "hud/hud_menu_options.h"
 #include "units/ability_ranks.h"
@@ -30,6 +29,7 @@
 #include "player/player_state.h"
 #include "player/upgrade_command.h"
 #include "session/g_player_quit.h"
+#include "session/save_commands.h"
 
 typedef struct {
     edict_t *const *previous;
@@ -2597,94 +2597,6 @@ CLIENTCOMMAND(WindowEscape) {
     if (argc > 1) UI_GameMenuEscape(clent, (uint32_t)strtoul(argv[1], NULL, 10));
 }
 
-CLIENTCOMMAND(MenuSaveGame) {
-    (void)argc; (void)argv;
-    UI_ShowGameMenuSave(clent);
-}
-
-CLIENTCOMMAND(MenuLoadGame) {
-    (void)argc; (void)argv;
-    UI_ShowGameMenuLoad(clent);
-}
-
-static bool MenuNormalizeSaveName(cstring_t input, string_t out, uint32_t out_size) {
-    cstring_t begin, end;
-    uint32_t len;
-
-    if (!input || !out || out_size == 0) return false;
-    out[0] = '\0';
-    begin = input;
-    while (*begin && isspace((unsigned char)*begin)) begin++;
-    end = begin + strlen(begin);
-    while (end > begin && isspace((unsigned char)end[-1])) end--;
-    len = (uint32_t)(end - begin);
-    if (!len || len >= out_size) return false;
-    snprintf(out, out_size, "%.*s", (int)len, begin);
-
-    len = (uint32_t)strlen(out);
-    if (len >= 4 && !strcasecmp(out + len - 4, ".sav")) {
-        out[len - 4] = '\0';
-        len -= 4;
-    }
-    if (!len || !strcmp(out, ".") || !strcmp(out, "..") || out[len - 1] == '.')
-        return false;
-    for (uint32_t i = 0; out[i]; i++) {
-        unsigned char ch = (unsigned char)out[i];
-        if (ch < 0x20 || strchr("\\/:*?\"<>|", ch)) return false;
-    }
-    if (!strcasecmp(out, "Quick Save")) snprintf(out, out_size, "quick");
-    return out[0] != '\0';
-}
-
-CLIENTCOMMAND(MenuSaveNamed) {
-    char name[CMDARG_LEN] = { 0 };
-
-    if (argc < 2 || !MenuNormalizeSaveName(WC3_TypedSaveName(argv[1]), name, sizeof(name))) {
-        fprintf(stderr, "WC3 menu: invalid save name\n");
-        return;
-    }
-    if (!G_IsSinglePlayer()) G_MultiplayerSave(clent, name);
-    else gi.RequestSession(SESSION_SAVE_NAMED, name);
-}
-
-CLIENTCOMMAND(MenuLoadNamed) {
-    char name[CMDARG_LEN] = { 0 };
-
-    (void)clent;
-    if (!G_IsSinglePlayer() || argc < 2 ||
-        !MenuNormalizeSaveName(argv[1], name, sizeof(name))) return;
-    G_RequestLoadGameNamed(name);
-}
-
-CLIENTCOMMAND(MenuDeleteNamed) {
-    char name[CMDARG_LEN] = { 0 };
-
-    if (!G_IsSinglePlayer() || argc < 2 || !MenuNormalizeSaveName(argv[1], name, sizeof(name))) {
-        fprintf(stderr, "WC3 menu: invalid save name for deletion\n");
-        return;
-    }
-    if (!gi.EditStorage(GAME_STORAGE_SAVE, GAME_STORAGE_REMOVE, name, NULL)) {
-        fprintf(stderr, "WC3 menu: failed to delete save %s\n", name);
-        return;
-    }
-    /* Replacing the unique window refreshes its rows without releasing modal pause ownership. */
-    UI_ShowGameMenuSave(clent);
-}
-
-CLIENTCOMMAND(MenuSaveQuick) {
-    cstring_t args[] = { "menu_save_named", "Quick Save" };
-    /* A multiplayer game saves only through its menu's panel: a quick save there was not measured in 1.29.2. */
-    if (G_IsSinglePlayer()) CMD_MenuSaveNamed(clent, 2, args);
-}
-
-CLIENTCOMMAND(MenuLoadQuick) {
-    (void)clent; (void)argc; (void)argv;
-    if (!G_IsSinglePlayer()) return;
-    /* Loading owns a full server/map rebuild. Reuse the established deferred
-     * front-end bridge rather than invoking ReadGame inside a game callback. */
-    G_RequestLoadGameMenu();
-}
-
 CLIENTCOMMAND(Resume) {
     (void)argc; (void)argv;
     G_SetClientModal(clent, WC3_MODAL_CLIENT, false);
@@ -3730,6 +3642,9 @@ clientCommand_t clientCommands[] = {
     { "menu_save_named", CMD_MenuSaveNamed },
     { "menu_load_named", CMD_MenuLoadNamed },
     { "menu_delete_named", CMD_MenuDeleteNamed },
+    { "menu_save_ask", CMD_MenuSaveAsk },
+    { "menu_delete_ask", CMD_MenuDeleteAsk },
+    { "menu_ask_yes", CMD_MenuAskYes },
     { "menu_save_quick", CMD_MenuSaveQuick },
     { "menu_load_quick", CMD_MenuLoadQuick },
     { "resume", CMD_Resume },

@@ -1099,39 +1099,7 @@ float SCR_LayoutTextAreaMaxScroll(uiFrame_t const *frame) {
     return MAX(0.0f, re.GetTextSize(&measure).y - view.h);
 }
 
-static int SCR_LayoutListBoxVisibleRows(uiFrame_t const *frame, rect_t const *view) {
-    uiListBox_t const *lb;
-    float item_height;
-
-    if (!frame || !view || (frame->flags.type != FT_LISTBOX && frame->flags.type != FT_MENU) ||
-        !frame->buffer.data || frame->buffer.size < sizeof(uiListBox_t) || view->h <= 0.0f) return 0;
-    lb = frame->buffer.data;
-    item_height = lb->itemHeight > 0.0f ? lb->itemHeight : 0.018f;
-    /* A view authored to hold exactly N rows must not lose the last one to float rounding. */
-    return MAX((int)floorf(view->h / item_height + 0.0001f), 1);
-}
-
-static int SCR_LayoutListBoxMaxScroll(uiFrame_t const *frame) {
-    uiListBox_t const *lb;
-    rect_t view;
-    int count = 0, visible;
-
-    if (!frame || (frame->flags.type != FT_LISTBOX && frame->flags.type != FT_MENU) || !frame->buffer.data ||
-        frame->buffer.size < sizeof(uiListBox_t)) return 0;
-    lb = frame->buffer.data;
-    view = Rect_inset(SCR_LayoutRect(frame), lb->border);
-    if (!strcmp(lb->fetchCommand, "FRAME_ROWS")) {
-        FOR_LOOP(i, SCR_NumFrames()) {
-            uiFrame_t const *child = SCR_Frame(i);
-            if (child && child->parent == frame->number && child->flags.type != FT_SCROLLBAR) count++;
-        }
-    } else if (frame->text && *frame->text) {
-        count = 1;
-        for (cstring_t p = frame->text; *p; p++) if (*p == '\n') count++;
-    }
-    visible = SCR_LayoutListBoxVisibleRows(frame, &view);
-    return MAX(count - visible, 0);
-}
+#include "cl_list_box.inc"
 
 void SCR_LayoutDrawScrollBar(uiFrame_t const *frame, rect_t const *screen) {
     uiScrollBarImage_t const *art = frame->buffer.size == sizeof(*art) ? frame->buffer.data : NULL;
@@ -1936,81 +1904,6 @@ void SCR_LayoutDrawEditBox(uiFrame_t const *frame, rect_t const *screen) {
     }
     re.DrawText(&dt);
     if (focused) M_DrawTextInputCursor(&re, &dt, value, cursor, COLOR32_WHITE);
-}
-
-void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen) {
-    uiListBox_t const *lb = frame->buffer.data;
-    rect_t list_rect = Rect_inset(screen, lb->border);
-    float item_height = lb->itemHeight > 0 ? lb->itemHeight : 0.018f;
-    int16_t selectedIndex = lb->selectedIndex;
-    uint32_t scrollOffset = 0;
-    char items[MAX_LIST_FETCH_TEXT];
-
-    SCR_LayoutDrawBackdrop2(frame->color, screen, &lb->background);
-
-    uiFrame_t const *scrollbar = NULL;
-    FOR_LOOP(i, SCR_NumFrames()) {
-        uiFrame_t const *child = SCR_Frame(i);
-        if (child && child->parent == frame->number && child->flags.type == FT_SCROLLBAR) {
-            scrollbar = child; break;
-        }
-    }
-    if (scrollbar) {
-        float sw = MAX(SCR_LayoutRect(scrollbar)->w, 0.0f);
-        if (sw > 0 && sw < list_rect.w) list_rect.w -= sw;
-    }
-    uint32_t maxScroll = (uint32_t)SCR_LayoutListBoxMaxScroll(frame);
-    scrollOffset = maxScroll
-        ? (uint32_t)lroundf(MIN(MAX(frame->value, 0.0f), 1.0f) * maxScroll)
-        : 0;
-    if (scrollbar) ((uiFrame_t *)scrollbar)->value = maxScroll ? scrollOffset / (float)maxScroll : 0.0f;
-    if (!frame->text || !*frame->text) return;
-
-    snprintf(items, sizeof(items), "%s", frame->text);
-    char *save = NULL;
-    char *line = strtok_r(items, "\n", &save);
-    int index  = 0;
-    while (line && index < (int)scrollOffset) { line = strtok_r(NULL, "\n", &save); index++; }
-
-    /* Warsmash creates floor(viewHeight / itemHeight) row frames.  Keep the
-     * renderer on the same whole-row count used by scrolling and hit-testing;
-     * drawing a partial extra row makes the visual list disagree with both. */
-    uint32_t const visible_rows = (uint32_t)SCR_LayoutListBoxVisibleRows(frame, &list_rect);
-    uint32_t drawn_rows = 0;
-    float item_y = list_rect.y;
-    while (line && drawn_rows < visible_rows) {
-        char *hidden = strchr(line, '\t');
-        if (hidden) *hidden = '\0';
-        rect_t row = { list_rect.x, item_y, list_rect.w, item_height };
-        if (index == selectedIndex) {
-            rect_t selection = row;
-            selection.x += 0.0025f;
-            selection.y += 0.0020f;
-            selection.w = MAX(0.0f, selection.w - 0.0050f);
-            selection.h = MAX(0.0f, selection.h - 0.0040f);
-            re.DrawImage(cl.pics[0], &selection, &MAKE(rect_t,0,0,1,1),
-                         MAKE(color32_t,32,64,180,128));
-        }
-        re.DrawText(&MAKE(drawText_t,
-            .font       = CL_Font(lb->text.font),
-            .text       = line,
-            .color      = frame->color.a ? frame->color : COLOR32_WHITE,
-            .halign     = FONT_JUSTIFYLEFT,
-            .valign     = FONT_JUSTIFYMIDDLE,
-            .icons      = SCR_LabelIcons(&lb->text, line),
-            .lineHeight = 1.33,
-            .textWidth  = row.w,
-            /* A list row owns only its row rectangle.  Row-local clipping is
-             * stricter than clipping the batch to the entire chooser and also
-             * prevents glyph overhang from leaking into neighbouring UI. */
-            .flags      = DRAW_CLIP,
-            .clip       = row,
-            .rect       = row));
-        item_y += item_height;
-        drawn_rows++;
-        line = strtok_r(NULL, "\n", &save);
-        index++;
-    }
 }
 
 /* The tooltip as the player shows it: without its detail (UI_TOOLTIP_DETAIL_BEGIN to _END) unless `details`, and

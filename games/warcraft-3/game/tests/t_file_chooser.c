@@ -6,7 +6,7 @@
 
 TEST(wc3_file_chooser, sends_the_list_border_and_waits_for_a_pick) {
     SaveReplayPanel_t panel;
-    MapListBox_t art;
+    DecoratedMapListBox_t art;
     frameDef_t list;
     uiFrame_t wire;
     uint8_t data[512];
@@ -27,7 +27,18 @@ TEST(wc3_file_chooser, sends_the_list_border_and_waits_for_a_pick) {
     T_ASSERT(UI_BuildFrameForWrite(&list, &wire, data, sizeof(data), text, sizeof(text)));
     uiListBox_t const *rows = wire.buffer.data;
     T_ASSERT(rows->background.Background && rows->background.EdgeFile);
-    T_FEQ(rows->background.CornerSize, 0.032f, 0.0001f);
+    /* The game menu's thin gold frame and the rows of 1.29.2's file lists (#3468), measured at 1024x768: 0.013 inside
+     * the frame and 0.02 apart. The main menu's plain MapListBox has a 0.032 corner. */
+    T_FEQ(rows->background.CornerSize, 0.0125f, 0.0001f);
+    T_FEQ(rows->border, 0.013f, 0.0001f);
+    T_FEQ(rows->itemHeight, 0.02f, 0.0001f);
+    /* The rows' own size, the fixture's MapListBoxItem. The name box's 0.015 made them a seventh wider than 1.29.2's. */
+    T_FEQ(list.Font.Size, 0.012f, 0.0001f);
+    /* The list fills its slot; a list 0.010 shorter than that left a strip below it. */
+    T_EQ(art.DecoratedMapListBox->Points.y[FPP_MIN].relativeTo, panel.ReplayListFrame);
+    T_EQ(art.DecoratedMapListBox->Points.y[FPP_MAX].relativeTo, panel.ReplayListFrame);
+    T_EQ(art.DecoratedMapListBox->Points.y[FPP_MIN].offset, 0);
+    T_EQ(art.DecoratedMapListBox->Points.y[FPP_MAX].offset, 0);
     T_EQ(rows->editTarget, 1);
     T_EQ(rows->selectedIndex, -1);
     /* Load Game writes the same list with its edit hidden. */

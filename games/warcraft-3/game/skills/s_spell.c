@@ -659,6 +659,17 @@ bool S_TryBlockSpellShield(edict_t *caster, uint32_t code, edict_t *target) {
     /* Mixed masks (for example Death Coil and Siphon Mana) have hostile and
      * friendly branches. The target's actual relationship selects the branch. */
     if (!row || !row->targs || !S_SpellTargetHasType(row->targs, TARG_ENEMIES)) return false;
+    {
+        uint32_t shield_code = 0, shield_level = 1;
+        edict_t *shield_item = NULL;
+        if (S_SpellShieldPassiveReady(target, &shield_code, &shield_item, &shield_level)) {
+            G_SpawnAbilityEffectTarget(shield_code, WC3_EFFECT_CASTER, 0, target, "origin", true);
+            if (shield_item) G_StartItemCooldown(target, shield_item, shield_code, 1);
+            else S_SpellStartCooldown(target, shield_code, shield_level);
+            G_InvalidateUnitInfoPanel(target);
+            return true;
+        }
+    }
     status = unit_findstatus(target, MAKEFOURCC('B', 'N', 's', 's'));
     if (!status) return false;
     unit_removestatus(target, status, STATUS_REMOVE_SCRIPT);

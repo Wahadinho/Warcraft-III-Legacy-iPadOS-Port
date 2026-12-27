@@ -68,6 +68,15 @@ Here it dispelled every spell of a friend, the good ones too, and took eight uni
 | Staff of Teleportation (`stel`) on its user | refused. The Archmage's Mass Teleport on himself goes to the nearest own unit | sent the Hero to a unit nearby |
 | Monster Lure, Gloves of Spell Mastery, Tome of Sacrifices ordered without a target | false when the Hero cannot pay: they cost 75, 25 and 50 mana | true |
 
+## Amulet of Spell Shield, Scroll of Animate Dead, and flags
+
+Measured in 1.29.2 ([#3461](https://github.com/saschb2b/open-work-work/issues/3461)):
+
+- **Carried item ability levels:** `GetUnitAbilityLevel` returns `1` for abilities listed on held items while carried (`ANss`, `AIan`, `AIfm`, `AIfx`, `AIt6`) and `0` once dropped.
+- **Amulet of Spell Shield (`spsh`, `ANss`):** Shows no continuous model art or `BNss` status icon while ready (`GetUnitAbilityLevel(unit, 'BNss') == 0`). When a blockable hostile unit-target spell hits, it intercepts before Rune of Shielding (`BNss`), plays `ANss`'s `Casterart` (`SpellShieldCaster.mdl`) at `origin`, and starts the 40 s item cooldown (`cooldownID=ANss`) on the Hero — dropping and re-picking up the amulet preserves the cooldown. Direct `UnitAddAbility(..., 'ANss')` blocks on its own 40 s cooldown too.
+- **Scroll of Animate Dead (`sand`, `AIan`):** Fails without consuming charges when no raisable corpses lie within 900 (`Area1`). With corpses nearby, raises up to six (`DataA1`) as invulnerable (`DataB1=1`) timed summons for 40 s (`Dur1`) with buff `BUan`.
+- **Flags and Battle Standard (`flag`, `nflg`, `oflg`, `uflg`, `btst`; `AIfl`, `AIfm`, `AIfn`, `AIfo`, `AIfe`, `AIfx`):** These five items are the only rows with `drop=1` in `ItemData.slk`; they drop on death even from a Hero inventory unless `SetItemDropOnDeath(item, false)` overrides it. While carried, each attaches its `Targetart` at `Targetattach` (`hand,right` for flags, `chest` for Battle Standard) and removes it on drop, transfer, or death-drop.
+
 ## Reproduce
 
 ```sh
@@ -79,4 +88,4 @@ python3 tools/oww.py parity stock-items --ensure --timeout 900 --stock MAP
 without a target, the third its choice of the next unit and orders given in the middle of a use. Ours differ from it by
 the time a Hero needs to turn, one frame of 0.1 s at most, and by the place a Hero is put when a Tiny building is set up on it.
 
-Tests: `wc3_stock_items.*` (`t_stock_items.c`), `wc3_aimed_item_events.*` (`t_aimed_item_events.c`).
+Tests: `wc3_stock_items.*` (`t_stock_items.c`), `wc3_stock_items_flags.*` (`t_stock_items_flags.c`), `wc3_aimed_item_events.*` (`t_aimed_item_events.c`).

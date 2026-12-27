@@ -1240,17 +1240,8 @@ frameDef_t *LAN_MapsFolderButton(frameDef_t *parent) {
     (void)parent;
     return NULL;
 #else
-    frameDef_t const *button_template = UI_FindFrame("StandardButtonTemplate");
-    frameDef_t const *text_template = UI_FindFrame("StandardButtonTextTemplate");
-    frameDef_t *button = button_template ? UI_CloneFrameTree(button_template, parent) : NULL;
-    frameDef_t *text = button && text_template ? UI_CloneFrameTree(text_template, button) : NULL;
-    if (!text) return mi.Printf("LAN: no StandardButtonTemplate for the Maps Folder button\n"), button;
-    snprintf(button->Name, sizeof(button->Name), "MapsFolderButton");
-    snprintf(text->Name, sizeof(text->Name), "MapsFolderButtonText");
-    button->Text = text->Name;
-    UI_SetSize(button, 0.14f, 0.031f);
-    UI_SetText(text, "Maps Folder");
-    UI_SetOnClick(button, "menu_open_maps_folder");
+    frameDef_t *button = UI_CloneButton(parent, &(uiButtonCopy_t){ "MapsFolderButton", "Maps Folder", "menu_open_maps_folder" });
+    if (button) UI_SetSize(button, 0.14f, 0.031f);
     return button;
 #endif
 }

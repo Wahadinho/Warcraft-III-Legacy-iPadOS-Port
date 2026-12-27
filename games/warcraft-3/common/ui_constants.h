@@ -23,6 +23,19 @@
 #define UI_VIEW_BLEND_BOTTOM 0.47f // FDF units from the top; it ends at the console's top, 0.13 above the bottom, full
                                    // width, at 800x600 and 1280x720 (cinefilter-rect.j, #949)
 #define UI_PIXEL_ASPECT (UI_MIN_ASPECT * UI_BASE_HEIGHT / UI_BASE_WIDTH) // y/x; square authored pixels in UI coordinates
+/* 1.29.2's list of files, the same in the Game Menu's save pages, the score screen's Save Replay and the main menu's load
+ * pages, measured at 1024x768 (#3468, docs/games/warcraft-3/in-game-menu.md). The client draws the game's
+ * (client/cl_list_box.inc), menu/controls/menu_control_map_list.h the main menu's. */
+#define UI_LIST_INSET 0.013f // FDF units; the rows' distance from the list's edges, 17 px; the scroll bar's too
+#define UI_LIST_ROW_HEIGHT 0.02f // FDF units; from one row to the next, 25.6 px
+#define UI_LIST_FONT_SIZE 0.013f // FDF units; a row's text, UI\MiscUI.txt's ListBoxItem and MapListBoxItem
+#define UI_LIST_ICON_SIZE 0.01875f // FDF units; the file's picture, 24 px square in a row of 25.6
+#define UI_LIST_ICON_X 0.005f // FDF units; from the row's left edge to its picture, 6.4 px
+#define UI_LIST_ICON_TEXT_X 0.02875f // FDF units; from the row's left edge to the name behind the picture, 36.8 px
+#define UI_LIST_PICKED_BAR MAKE(color32_t, 0, 0, 255, 153) // RGBA, 0-255; over the whole picked row
+#define UI_LIST_PICKED_TEXT MAKE(color32_t, 255, 204, 0, 255) // RGBA, 0-255; the picked row's name, the others' are white
+#define UI_LIST_HOVER_BAR MAKE(color32_t, 128, 128, 240, 36) // RGBA, 0-255; over the row under the pointer, on top of the
+                                                             // picked row's bar too
 #define BZ_WC3_WINDOW_QUEST MAKEFOURCC('Q','U','S','T') // opaque class/instance ID; identifies the singleton Quest window
 #define BZ_WC3_WINDOW_LOG   MAKEFOURCC('L','O','G',' ') // opaque class/instance ID; identifies the singleton Message Log window
 #define BZ_WC3_WINDOW_MENU  MAKEFOURCC('M','E','N','U') // opaque class/instance ID; identifies the singleton pause menu window

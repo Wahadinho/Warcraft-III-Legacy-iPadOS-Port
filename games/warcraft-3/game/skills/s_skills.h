@@ -491,6 +491,7 @@ BZ_ABILITY_PROC(CAbilityControlMagic);
 BZ_ABILITY_PROC(CAbilityMagicDefense);
 BZ_ABILITY_PROC(CAbilitySpellSteal);
 BZ_ABILITY_PROC(CAbilitySpellShieldAoe);
+BZ_ABILITY_PROC(CAbilityItemAttachment);
 BZ_ABILITY_PROC(CAbilityIncinerate);
 BZ_ABILITY_PROC(CAbilityCloudOfFog);
 BZ_ABILITY_PROC(CAbilityDefend);
@@ -1110,6 +1111,7 @@ bool S_UnitIsSummoned(edict_t const *unit);
 bool S_DispelIsSummoned(edict_t const *target);
 bool S_UnitInvulnerable(edict_t const *unit);
 bool S_SpellAllowsTarget(uint32_t code, edict_t *caster, edict_t *target);
+bool S_SpellShieldPassiveReady(edict_t *unit, uint32_t *out_code, edict_t **out_item, uint32_t *out_level);
 bool S_TryBlockSpellShield(edict_t *caster, uint32_t code, edict_t *target);
 bool S_SpellShieldImpactDeferred(uint32_t code);
 #define BZ_TARG_BIT(type) (1u << (uint32_t)(type)) // bitmask entry for TARGTYPE in S_SpellTargetMask

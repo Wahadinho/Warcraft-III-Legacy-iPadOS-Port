@@ -11,7 +11,9 @@ The current reachable flow is:
 
 ```text
 Menu/F10 -> MainPanel
-  Save Game    -> EscMenuSaveGamePanel / editable name -> menu_save_named <name>
+  Save Game    -> EscMenuSaveGamePanel / editable name -> menu_save_ask <name>: a new name is saved, the menu closes
+    a save of that name -> EscMenuOverwriteContainer -> Overwrite: menu_ask_yes; Cancel: the list
+    Delete              -> EscMenuDeleteContainer    -> Delete: menu_ask_yes; Cancel: the list
   Load Game    -> EscMenuSaveGamePanel / selectable save list -> menu_load_named <name>
   Help         -> HelpPanel / UI\HelpStrings.txt -> OK: MainPanel
   Tips         -> TipsPanel / UI\TipStrings.txt Tip<N> -> Back, Next: menu_tips -1, 1; OK: MainPanel
@@ -56,7 +58,9 @@ G_ClientCommand
   menu_tips [step]  -> UI_ShowGameMenuTips, `step` tips on from the client's last (Back -1, Next 1)
   menu_save_game    -> UI_ShowGameMenuSave
   menu_load_game    -> UI_ShowGameMenuLoad
-  menu_save_named <name> -> WriteGame(<save-dir>/<name>.sav)
+  menu_save_ask <name>, menu_delete_ask <name> -> UI_AskGameMenuSave, or the save at once for a new name
+  menu_ask_yes      -> the question's Overwrite or Delete (session/g_save_commands.c)
+  menu_save_named <name> -> gi.RequestSession(SESSION_SAVE_NAMED) without a question, for a quick save and the console
   menu_load_named <name> -> G_RequestLoadGameNamed -> deferred MenuAction("load", name)
   menu_save_quick        -> compatibility wrapper for `Quick Save` / `quick`
   menu_load_quick        -> existing quick-load/front-end compatibility path
@@ -133,10 +137,11 @@ already loaded by `SinglePlayerMenu_Init()`; it should not parse `CampaignString
 `menu_fdf.campaign_return_shortcut_loads_campaign_data_after_gameplay` covers both transitions and asserts the strings file is read
 once.
 
-Use ordinary `onclick` strings for server-owned state transitions such as `menu_endgame` and `menu_confirm_exit`. Save/Load commit
-buttons use `close_window_command ...` plus control placeholders such as `{SaveGameFileEditBox}` and the resolved inner save-list
-control. The client expands those from its local edit/list state, escapes quotes/backslashes, forwards the command, and then closes
-the menu. `modal_flags` and
+Use ordinary `onclick` strings for server-owned state transitions such as `menu_endgame` and `menu_confirm_exit`. Load uses
+`close_window_command ...` with a control placeholder for the resolved inner save-list control; Save and Delete send
+`menu_save_ask "{SaveGameFileEditBox}"` and `menu_delete_ask` without closing, since a question may follow in the same window, and
+the game closes the menu once the save is written. The client expands placeholders from its local edit/list state and escapes
+quotes/backslashes. `modal_flags` and
 `quest_dialog_open` are runtime-only save fields, so a save requested while the modal still owns pause cannot restore that ownership
 without a live client window.
 
@@ -146,20 +151,39 @@ The in-game panel now supports persistent named saves. `FS_ListSaves()` enumerat
 `FS_SavePath()`, sorts them newest-first with a case-insensitive tie-break, and the game module filters out entries whose save header no longer resolves to a map.
 The Save/Load presentation uses Blizzard's authored `EscMenuSaveGamePanel` and its `FileListFrame` placeholder; gameplay code does not
 reparent, resize, or otherwise patch that FDF layout. Retail code creates the chooser control in this placeholder, so Open Work Work loads
-the authored `MapListBox` backdrop and scrollbar and adds a native `FT_LISTBOX` state child. The transient `uiListBox_t` transport keeps rows selectable and
-scrollable. Rows use `display\thidden-value`; the renderer shows only the display text while the selected hidden basename is
-submitted. The list renderer uses the same whole-row count as scrolling/hit-testing (`floor(innerHeight / itemHeight)`) and clips each
-row to its own rectangle, so a partial extra row or glyph overhang cannot escape the chooser. Selecting a row copies that basename
-into the Save edit box so it can be overwritten or amended. `quick` is shown as `Quick Save`.
+the authored `DecoratedMapListBox` backdrop and scrollbar and adds a native `FT_LISTBOX` state child ([The file list](#the-file-list)).
+The transient `uiListBox_t` transport keeps rows selectable and scrollable. Rows are `<Icon,N> display\thidden-value`; the renderer
+shows the picture and the display text while the selected hidden basename is submitted. The list renderer uses the same whole-row
+count as scrolling/hit-testing (`floor(innerHeight / itemHeight)`) and clips each row to its own rectangle, so a partial extra row or
+glyph overhang cannot escape the chooser. Selecting a row copies that basename into the Save edit box so it can be overwritten or
+amended. `quick` is shown as `Quick Save`.
 
 `SaveGameFileEditBox` is serialized from its authored panel as `uiEditBox_t` with its FDF name and max length. Each
 new Save dialog opens with a filesystem-safe local timestamp such as `2026-09-07 01-42-30`; the player may freely edit that default
 before committing. The transient-window client owns editing while
 the modal lives; text is not round-tripped to the server on every keypress. The Save command submits the final value once. Menu save
 names are trimmed, may optionally end in `.sav`, are limited to `CMDARG_LEN - 1`, and reject control characters plus
-`\ / : * ? " < > |`. `Quick Save` normalizes to the existing `quick` basename. Saving the same name currently replaces that file
-directly; the authored overwrite-confirm panel remains disabled. Delete removes the selected row and refreshes the Save panel without
-closing the modal.
+`\ / : * ? " < > |`. `Quick Save` normalizes to the existing `quick` basename.
+
+### Before a save is replaced or deleted
+
+Measured in 1.29.2 on 2026-12-26 at 1024x768 on (2)PlunderIsle, filmed (#3468). Ours does the same, except where the last column
+says so; it used to replace and delete without a word.
+
+| | 1.29.2 | Ours differs |
+|---|---|---|
+| Save with the name of a save in the list | the menu's window becomes "Overwrite Saved Game", 0.336 by 0.192, with "Are you sure you want to overwrite the existing save game file '%s'?" (`OVERWRITE_MESSAGE`), Overwrite and Cancel (`Warcraft III.exe` 0x642cf0: the name is looked up, 0x62f180, and page 4 opens) | |
+| Delete | "Delete Saved Game" in the same way (`DELETE_MESSAGE`) | |
+| Cancel or Escape there | the list again, no row picked, the name box empty | the box has the new name ours begins with |
+| Escape on the page | the main panel, a second one closes the menu, with a caret in the name box too | |
+| Save | grey while the box is empty; Enter in the box presses it | |
+| Delete, and Load on the other page | grey while no row is picked | Load opens on the newest save, so that one click is enough |
+| After a save | the "Saving Game..." box: white letters while the save is written, green ones for 0.43 s after it, then nothing; a quick save (F6) too | written before the box goes up, so it shows the green 0.43 s |
+| A save that could not be written | not measured | the box stays away and the error line says "The game could not be saved." |
+
+The save a question is about is kept on the server (`save_asked` in `session/g_save_commands.c`), since a button's command has no
+room for a long name. Names are compared without regard to case, as Windows tells two files apart. The console's and a quick save's
+`menu_save_named` still replace without a question, as 1.29.2's F6 does.
 
 Named loads use `G_RequestLoadGameNamed()` -> `MenuAction("load", name)`. This keeps the same Quake-II-style session boundary as the
 console `load` command: the selected save is captured while the window callback is active, then `SV_GetSaveMap` / `SV_LoadGame` run
@@ -167,19 +191,11 @@ from the following client frame after the callback has returned.
 
 ## Known Gaps
 
-- The overwrite-confirm panel remains disabled. Saving an existing name overwrites it immediately.
 - Restart Mission is enabled only in single-player and reloads the current `map` cvar through `G_RequestRestartGame(false)`.
 - The single-player menu shows no Pause button: Return to Game resumes. The multiplayer menu's Pause Game and Resume
   Game follow 1.29.2 ([multiplayer pause](pause-and-modal-ui.md#multiplayer-pause)).
 - F10 opens the menu through the established Open Work Work binding. Current Warsmash Java itself wires the upper menu button but not its
   keyboard F10 route.
-
-Save Game and [Save Replay](../../architecture/replays.md#save-replay) share `UI_MakeFileList` (#952).
-Copy the cloned MapListBoxBackdrop's `Backdrop` into the native list. Its separate `Texture` holds neither
-the fill nor the edge. The edit's ControlBackdrop already travels in `uiEditBox_t.background`. The client
-draws it white because the frame colour carries the selection highlight, which defaults to transparent.
-Both panels write their edit before the list, so a resolved `editTarget` starts with selection −1.
-Load Game hides SaveOnly and retains row zero for a nonempty list.
 
 ## Validation
 
@@ -187,7 +203,7 @@ Do not validate this from the front-end menu: `svc_window` requires an active ga
 
 1. Mouse Menu and F10 both open MainPanel.
 2. The first modal acquires pause only after the client receives the window; transport and UI remain responsive.
-3. Save Game opens the authored Save dialog with the filename prefilled from local date/time, allows that value to be edited, and Save writes `<name>.sav` before closing the modal. `Quick Save` still targets `quick.sav`.
+3. Save Game opens the authored Save dialog with the filename prefilled from local date/time, allows that value to be edited, and Save writes `<name>.sav` before closing the modal. A name in the list asks first. `Quick Save` still targets `quick.sav`.
 4. Save and Load both show readable saves in the authored scrolling list; row selection/scrolling stays local, and Load rebuilds from the selected save through the
    deferred named-load session action. A corrupt/unreadable save is not offered.
 5. Cancel from Save/Load replaces the same unique window with MainPanel without releasing/reacquiring modal pause.
@@ -266,6 +282,7 @@ command of the page's own back button, and `UI_GameMenuEscape` runs it:
 | Help, Tips | OK: `menu` | yes |
 | End Game Options | Previous Menu: `menu` | yes |
 | Save Game, Load Game | Cancel: `menu` | yes |
+| The question before a save is replaced or deleted | Cancel: `menu_save_game` | yes |
 | Options categories | Previous Menu: `menu` | yes |
 | Gameplay, Video, Sound | Cancel: `wc3_menu_options`, after the client cancelled its cvar transaction | yes |
 | Interface, Multiplayer, Image Quality | the same | 1.29.2 has no such page |
@@ -286,8 +303,33 @@ A single-player client removed with a result keeps `UI_WINDOW_NO_ESCAPE`, which 
 Tests: `t_menu_escape_back.c` (each page's flag and where its Escape goes) and `client_windows.escape_back_*` in
 `client/cl_window.c` (the forwarded command, the window kept open).
 
-### Save/Load chooser layout
+While the name box of Save Game has the caret, Escape used to take only the caret; the client now goes on to the window's own
+Escape (`client/cl_window.c`).
 
-Named Save/Load uses the shared Esc-menu backdrop and the geometry, controls, and hierarchy from Blizzard's FDF files. An authored
-`MapListBox` fills `FileListFrame`; its native state child retains client-local row and scroll state. Only complete authored-height
-rows are drawn inside the chooser viewport. Save starts with an editable `YYYY-MM-DD_HH-MM-SS` name.
+### The file list
+
+Save Game, Load Game and [Save Replay](../../architecture/replays.md#save-replay) share `UI_MakeFileList` (#952): a copy of
+`DecoratedMapListBox` fills the panel's empty list frame, as in 1.29.2 (`Warcraft III.exe` 0x631fb1 and 0x55aa32), whose thin gold
+frame is the game menu's. Ours cloned `MapListBox`, the main menu's, with a dark riveted frame of its own.
+
+Its rows, and those of the main menu's [Load Saved Game](save-load.md#frontend-load-saved-game-roc-and-tft) and the LAN screen's
+[Load Game](multiplayer-save-load.md), measured in 1.29.2 at 1024x768 on 2026-12-26. The names stand in
+`games/warcraft-3/common/ui_constants.h` and in [Colors](../../design/foundations/color.md#lists):
+
+| | 1.29.2 | FDF units |
+|---|---|---|
+| from the frame to the rows, on every side | 17 px | 0.013 |
+| from one row to the next | 25.6 px | 0.02 |
+| the file's picture before each name, `icon-file.blp` | 24 px square, 6.4 px from the row's left edge | 0.01875, 0.005 |
+| the name | 36.8 px from the row's left edge | 0.02875, letters of 0.013: `MapListBoxItem` in `UI\MiscUI.txt`, not the name box's 0.015 |
+| the picked row | blue (0, 0, 255) at 60 % over the whole row, its name (255, 204, 0), the others white | |
+| the row under the pointer | (128, 128, 240) at 14 % over it | |
+
+`SCR_DrawListRow` (`client/cl_list_box.inc`) and `UI_DrawMapListControl` (`menu/controls/menu_control_map_list.h`) draw them. Only
+complete rows are drawn. Copy the cloned backdrop's `Backdrop` into the native list; its separate `Texture` holds neither the fill nor
+the edge. The edit's ControlBackdrop already travels in `uiEditBox_t.background`. The client draws it white because the frame colour
+carries the selection highlight, which defaults to transparent. Both panels write their edit before the list, so a resolved
+`editTarget` starts with selection −1. Load Game hides SaveOnly and picks the newest save of a nonempty list.
+
+Tests: `wc3_save_page.*` (`t_save_page.c`, the questions, the grey buttons, the box and a failed save), `wc3_file_chooser.*`,
+`client_layout.a_list_row_has_its_picture_its_bar_and_its_colour` and `menu_saved_games.the_rows_are_those_of_retails_file_list`.

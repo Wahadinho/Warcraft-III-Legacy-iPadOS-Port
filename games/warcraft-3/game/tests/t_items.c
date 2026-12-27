@@ -2669,21 +2669,22 @@ TEST(wc3_items, neutral_item_shop_runtime_stock_override_is_immediate_and_replen
     shop->data.UnitAbilities = &abilities;
     params = (shopItemButtonsParams_t){ .client = client, .shop = shop, .buttons = buttons, .max_buttons = 12 };
 
+    /* Dynamic stock stays separate from own Sellitems (#3498): adding spro adds a second button and removing drops only it. */
     T_ASSERT(G_AddItemStock(shop, MAKEFOURCC('s','p','r','o'), 1, 1));
-    T_EQ(G_GetShopButtons(&params), 1);
-    T_EQ(G_GetStock(shop)->items[0].current, 1);
-    T_EQ(G_GetStock(shop)->items[0].maximum, 1);
-    T_ASSERT(!buttons[0].disabled);
+    T_EQ(G_GetShopButtons(&params), 2);
+    T_EQ(G_GetStock(shop)->added_items[0].current, 1);
+    T_EQ(G_GetStock(shop)->added_items[0].maximum, 1);
+    T_ASSERT(!buttons[1].disabled);
 
     T_ASSERT(G_ShopPurchaseItem(player, shop, MAKEFOURCC('s','p','r','o')));
-    T_EQ(G_GetStock(shop)->items[0].current, 0);
+    T_EQ(G_GetStock(shop)->added_items[0].current, 0);
     level.time += 60001; /* a restock matures after its moment (#1767) */
-    T_EQ(G_GetShopButtons(&params), 1);
-    T_EQ(G_GetStock(shop)->items[0].current, 1);
-    T_ASSERT(!buttons[0].disabled);
+    T_EQ(G_GetShopButtons(&params), 2);
+    T_EQ(G_GetStock(shop)->added_items[0].current, 1);
+    T_ASSERT(!buttons[1].disabled);
 
     G_RemoveItemStock(shop, MAKEFOURCC('s','p','r','o'));
-    T_EQ(G_GetShopButtons(&params), 0);
+    T_EQ(G_GetShopButtons(&params), 1);
 }
 
 TEST(wc3_items, neutral_unit_shop_uses_non_inventory_patron_and_hires_immediately) {
@@ -2830,7 +2831,7 @@ TEST(wc3_items, neutral_tavern_stocks_and_hires_hero_sellunits) {
     G_SetPlayerTechMaxAllowed(client, hero_id, -1);
     T_ASSERT(G_ShopPurchaseUnit(player, tavern, hero_id));
 
-    T_ASSERT(G_AddUnitStock(tavern, hero_id, 1, 1));
+    G_GetStock(tavern)->units[0].current = 1;
     button_count = G_GetShopButtons(&button_params);
     T_EQ(button_count, 1);
     T_ASSERT(buttons[0].disabled); /* Third hero needs Tier 3 plus an Altar. */
@@ -2839,7 +2840,7 @@ TEST(wc3_items, neutral_tavern_stocks_and_hires_hero_sellunits) {
     tier3->s.player = 0;
     T_ASSERT(G_ShopPurchaseUnit(player, tavern, hero_id));
 
-    T_ASSERT(G_AddUnitStock(tavern, hero_id, 1, 1));
+    G_GetStock(tavern)->units[0].current = 1;
     button_count = G_GetShopButtons(&button_params);
     T_EQ(button_count, 1);
     T_ASSERT(buttons[0].disabled); /* Three existing Heroes hit the player-wide cap. */
@@ -2879,7 +2880,7 @@ TEST(wc3_items, tavern_second_hero_tier_settles_cyclic_upgrade_switcher) {
                   .max_buttons = 4);
     start = clock();
     T_ASSERT(G_ShopPurchaseUnit(&g_edicts[0], tavern, hero_id)); /* the first Hero has no tier */
-    T_ASSERT(G_AddUnitStock(tavern, hero_id, 1, 1));
+    G_GetStock(tavern)->units[0].current = 1;
     T_EQ(G_GetShopButtons(&params), 1);
     T_ASSERT(buttons[0].disabled); /* a Peasant and a Pit Lord: neither is the Keep nor a form it upgrades into */
     T_ASSERT(!G_ShopPurchaseUnit(&g_edicts[0], tavern, hero_id));
@@ -3293,23 +3294,24 @@ TEST(wc3_items, neutral_unit_shop_runtime_stock_override_is_immediate_and_replen
     shop = make_unit_test_shop(0, 0);
     params = (shopItemButtonsParams_t){ .client = client, .shop = shop, .buttons = buttons, .max_buttons = 12 };
 
-    /* Campaign stock natives override the authored 3 s stock delay as soon as the shop is open. */
+    /* Dynamic stock stays separate from own Sellunits (#3498): adding nmer gives an immediately buyable entry
+     * alongside the authored delayed entry, and removing drops only the added entry. */
     level.time += SHOP_OPEN_DELAY + 1;
     T_ASSERT(G_AddUnitStock(shop, MAKEFOURCC('n','m','e','r'), 1, 1));
-    T_EQ(G_GetShopButtons(&params), 1);
-    T_EQ(G_GetStock(shop)->units[0].current, 1);
-    T_EQ(G_GetStock(shop)->units[0].maximum, 1);
-    T_ASSERT(!buttons[0].disabled);
+    T_EQ(G_GetShopButtons(&params), 2);
+    T_EQ(G_GetStock(shop)->added_units[0].current, 1);
+    T_EQ(G_GetStock(shop)->added_units[0].maximum, 1);
+    T_ASSERT(!buttons[1].disabled);
 
     T_ASSERT(G_ShopPurchaseUnit(player, shop, MAKEFOURCC('n','m','e','r')));
-    T_EQ(G_GetStock(shop)->units[0].current, 0);
+    T_EQ(G_GetStock(shop)->added_units[0].current, 0);
     level.time += 5001; /* the fixture's 5 s restock matures after its moment (#1767) */
-    T_EQ(G_GetShopButtons(&params), 1);
-    T_EQ(G_GetStock(shop)->units[0].current, 1);
-    T_ASSERT(!buttons[0].disabled);
+    T_EQ(G_GetShopButtons(&params), 2);
+    T_EQ(G_GetStock(shop)->added_units[0].current, 1);
+    T_ASSERT(!buttons[1].disabled);
 
     G_RemoveUnitStock(shop, MAKEFOURCC('n','m','e','r'));
-    T_EQ(G_GetShopButtons(&params), 0);
+    T_EQ(G_GetShopButtons(&params), 1);
 }
 
 TEST(wc3_items, neutral_unit_shop_stock_delay_and_replenishment_are_shared) {

@@ -1213,7 +1213,25 @@ static void animate_dead_execute(edict_t *caster, spellTarget_t st, abilityitem_
         count++;
     }
 }
-BZ_VALIDATED_SPELL_PROC(AbilityAnimateDead, animate_dead_validate, animate_dead_execute)
+/* Scroll of Animate Dead (AIan) shares Animate Dead's corpse selection, invulnerability (DataB) and timed life (Dur)
+ * via A_ITEM_USE; refusing an empty cast keeps the scroll (#3461). */
+BZ_ABILITY_PROC(CAbilityAnimateDead) {
+    spellTarget_t target = (msg == A_VALIDATE || msg == A_EXECUTE) && call && call->target ?
+        *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+    switch (msg) {
+    case A_VALIDATE:
+        return animate_dead_validate(ent, target, call ? call->item : NULL);
+    case A_EXECUTE:
+        animate_dead_execute(ent, target, call ? call->item : NULL);
+        return true;
+    case A_ITEM_USE:
+        if (!call || !call->item || !animate_dead_validate(ent, target, call->item)) return false;
+        animate_dead_execute(ent, target, call->item);
+        return true;
+    default:
+        return CAbilitySimpleSpell(ent, msg, call);
+    }
+}
 /* Death Coil names the wrong side or kind of a click's target, or a full friendly undead (#1259), to its player, the
  * call's entity, which the shared validated-spell macro's validator cannot reach (#1211, spell-target-refusals.md). */
 BZ_ABILITY_PROC(CAbilityDeathCoil) {

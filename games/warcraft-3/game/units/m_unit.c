@@ -2785,7 +2785,18 @@ uint32_t G_UnitAbilityLevel(edict_t const *ent, uint32_t abilcode) {
         abilcode == MAKEFOURCC('A','e','t','f') && G_ActorHasSkill(ent, "Acpf")) return 1;
     memcpy(id, &abilcode, 4);
     if (G_ActorHasSkill(ent, id)) return 1;
-    return S_SpellBookAbilityLevel(ent, abilcode);
+    if (S_SpellBookAbilityLevel(ent, abilcode)) return S_SpellBookAbilityLevel(ent, abilcode);
+    /* 1.29.2 reports level 1 for abilities granted by carried items while held (stock-items-3461.j, #3461). */
+    if (G_InventoryCanUseItems(ent)) {
+        FOR_LOOP(slot, G_InventoryCapacity(ent)) {
+            edict_t *item = G_InventoryItem(ent, slot);
+            cstring_t list = item ? G_ItemAbilityList(item) : NULL;
+            if (!list) continue;
+            PARSE_LIST(list, name, parse_segment)
+                if (strlen(name) == 4 && FS_SLKKey(name) == abilcode) return 1;
+        }
+    }
+    return 0;
 }
 
 /* SetUnitAbilityLevel / IncUnitAbilityLevel: rank lives in heroabilities[].

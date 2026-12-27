@@ -58,6 +58,21 @@ frameDef_t *UI_ClonePopupMenu(frameDef_t *parent, cstring_t name, cstring_t comm
     return popup;
 }
 
+/* A button of the screens' own kind (StandardTemplates.fdf), for what retail's layout has no frame for. The caller sizes
+ * and places it. NULL, logged, when a template is missing. */
+frameDef_t *UI_CloneButton(frameDef_t *parent, uiButtonCopy_t const *made) {
+    frameDef_t const *button_template = UI_FindFrame("StandardButtonTemplate"), *text_template = UI_FindFrame("StandardButtonTextTemplate");
+    frameDef_t *button = button_template && text_template ? UI_CloneFrameTree(button_template, parent) : NULL;
+    frameDef_t *text = button ? UI_CloneFrameTree(text_template, button) : NULL;
+    if (!text) return mi.Printf("UI: no StandardButtonTemplate to make the %s button from\n", made->name), NULL;
+    snprintf(button->Name, sizeof(button->Name), "%s", made->name);
+    snprintf(text->Name, sizeof(text->Name), "%sText", made->name);
+    button->Text = text->Name;
+    UI_SetText(text, "%s", UI_GetString(made->text));
+    UI_SetOnClick(button, "%s", made->command);
+    return button;
+}
+
 frameDef_t *UI_PopupMenuOf(frameDef_t *popup) { return popup ? UI_FindChildFrame(popup, popup->Popup.MenuFrame) : NULL; }
 
 /* The chosen entry's text on the popup's title. */

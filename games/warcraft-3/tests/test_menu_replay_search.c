@@ -125,7 +125,7 @@ static void mrs_close(menuImport_t const *saved) {
 /* How many rows a drawn screen shows as selected: the blue bars behind them. */
 static uint32_t mrs_bars;
 static void mrs_draw_image(drawImage_t const *image) {
-    color32_t const bar = Theme_ListBoxSelectionColor();
+    color32_t const bar = UI_LIST_PICKED_BAR;
     mrs_bars += !image->texture && !memcmp(&image->color, &bar, sizeof(bar));
 }
 static uint32_t mrs_drawn_bars(void) {
