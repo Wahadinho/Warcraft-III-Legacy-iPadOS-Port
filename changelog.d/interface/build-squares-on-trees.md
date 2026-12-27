@@ -1,1 +1,0 @@
-- **The squares under a building you place are red on trees.** They were green there, though nothing could be built.
