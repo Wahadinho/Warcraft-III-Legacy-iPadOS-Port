@@ -2371,7 +2371,8 @@ typedef struct {
 typedef enum {
     AURA_EFFECT_NONE,
     AURA_EFFECT_RECIPIENT,
-    AURA_EFFECT_SOURCE
+    AURA_EFFECT_SOURCE,
+    AURA_EFFECT_ITEM
 } auraEffectRole_t;
 
 /* WC3-owned multi-turn path. Generic search storage is caller-provided; no

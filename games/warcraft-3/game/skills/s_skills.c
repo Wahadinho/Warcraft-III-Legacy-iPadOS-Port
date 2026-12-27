@@ -350,11 +350,12 @@ static ability_t abilitylist[] = {
     /* ItemAbilityStrings.txt */
     { "AIsp", CAbilityItemSpeed, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Item Temporary Speed Bonus */
     // TODO: AIdm a_bounce  /* Item Area tree/wall damage */
-    // TODO: AIfl a_button  /* Item Capture The Flag */
-    // TODO: AIfm a_button  /* Item Capture The Flag */
-    // TODO: AIfn a_button  /* Item Capture The Flag */
-    // TODO: AIfo a_button  /* Item Capture The Flag */
-    // TODO: AIfe a_button  /* Item Capture The Flag */
+    { "AIfl", CAbilityItemAttachment, AB_PASSIVE },  /* Item Capture The Flag */
+    { "AIfm", CAbilityItemAttachment, AB_PASSIVE },  /* Item Capture The Flag (Human) */
+    { "AIfn", CAbilityItemAttachment, AB_PASSIVE },  /* Item Capture The Flag (Night Elf) */
+    { "AIfo", CAbilityItemAttachment, AB_PASSIVE },  /* Item Capture The Flag (Orc) */
+    { "AIfe", CAbilityItemAttachment, AB_PASSIVE },  /* Item Capture The Flag (Undead) */
+    { "AIfx", CAbilityItemAttachment, AB_PASSIVE },  /* Item Capture The Flag (Orc Battle Standard) */
     { "AIha", CAbilityItemHealAoe, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Item Area Healing / Healing Runes */
     { "AIvu", CAbilityItemInvul, AB_SPELL | AB_ITEM },  /* Item Temporary Invulnerability */
     { "AImr", CAbilityItemManaAoe, AB_SPELL | AB_ITEM | AB_POWERUP }, /* Item Area Mana Regain */
@@ -385,7 +386,7 @@ static ability_t abilitylist[] = {
     { "AIcf", CAbilityItemImmolation, AB_PASSIVE | AB_UPDATE },  /* Held-item Immolation */
     { "AIzb", CAbilityAttackBonus, 0 },  /* Item Freeze Damage Bonus (orb) */
     { "Aami", CAbilityAntiMagicShellInstant, AB_SPELL | AB_INSTANT },  /* Item Anti-Magic Shell Instant */
-    // TODO: AIan a_simple_spell  /* Item Animate Dead */
+    { "AIan", CAbilityAnimateDead, AB_SPELL | AB_ITEM },  /* Item Animate Dead */
     { "AIrs", CAbilityItemResurrection, AB_SPELL | AB_ITEM }, /* Scroll of Resurrection */
     { "APrl", CAbilityItemResurrection, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Rune of Lesser Resurrection */
     { "APrr", CAbilityItemResurrection, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Rune of Greater Resurrection */
@@ -413,7 +414,7 @@ static ability_t abilitylist[] = {
     { "Aret", CAbilityItemRetraining, AB_SPELL | AB_ITEM },  /* Tome of Retraining */
     { "ANpr", CAbilityItemPreservation, AB_SPELL, SPELL_TARGET_UNIT },  /* Staff of Preservation */
     { "Amec", CAbilityMechanicalCritter, AB_SPELL | AB_ITEM },  /* Mechanical Critter */
-    // TODO: ANss a_bounce  /* Spell Shield */
+    { "ANss", CAbilityPassive, AB_PASSIVE },  /* Spell Shield (Amulet) */
     { "ANse", CAbilitySpellShieldAoe, AB_SPELL | AB_ITEM | AB_POWERUP, SPELL_TARGET_POINT }, /* Rune of Shielding */
     { "Aspb", CAbilitySpellBook, AB_SPELL, SPELL_TARGET_NONE },  /* Spell Book */
     { "AIrd", CAbilityRaiseDead, AB_SPELL | AB_NO_SCRIPT_ORDER },  /* Raise Dead (Item) */

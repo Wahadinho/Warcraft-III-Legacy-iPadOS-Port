@@ -237,3 +237,68 @@ BZ_ABILITY_PROC(CAbilityItemChainDispel) {
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }
+
+/* ---- Capture The Flag / Battle Standard attachment art (AIfl/AIfm/AIfn/AIfo/AIfe/AIfx) ---- */
+
+/* Persistent Targetart worn by the bearer of a flag or battle standard while carried (#3461). Tagged with
+ * summon_ability + AURA_EFFECT_ITEM so drop, transfer, death-drop and save/load keep one effect per held item. */
+BZ_ABILITY_PROC(CAbilityItemAttachment) {
+    uint32_t const code = call && call->item ? call->item->code : 0;
+    if (!ent || !code) return CAbilityPassive(ent, msg, call);
+    if (msg == A_ITEM_ADD || msg == A_ENABLE) {
+        edict_t *effect = G_SpawnOwnedAbilityEffectTarget(ent, code, WC3_EFFECT_TARGET, 0, ent, NULL);
+        if (effect) {
+            effect->summon_ability = code;
+            effect->aura_effect_role = AURA_EFFECT_ITEM;
+        }
+        return true;
+    }
+    if (msg == A_ITEM_REMOVE || msg == A_DISABLE) {
+        FILTER_EDICTS(effect, effect->owner == ent && effect->goalentity == ent &&
+                      effect->summon_ability == code && effect->aura_effect_role == AURA_EFFECT_ITEM) {
+            effect->summon_ability = 0;
+            effect->aura_effect_role = AURA_EFFECT_NONE;
+            G_DestroyEffect(effect);
+            break;
+        }
+        return true;
+    }
+    return CAbilityPassive(ent, msg, call);
+}
+
+/* ---- Amulet of Spell Shield (ANss) ---- */
+
+/* Ready passive Spell Shield from a carried item (spsh or alias) or a direct ANss ability (#3461). Item cooldowns live
+ * on the carrier under G_ItemCooldownCode, so dropping and re-picking up the amulet preserves the remaining wait. */
+bool S_SpellShieldPassiveReady(edict_t *unit, uint32_t *out_code, edict_t **out_item, uint32_t *out_level) {
+    uint32_t const base = MAKEFOURCC('A','N','s','s');
+    if (!unit || !unit->inuse || M_IsDead(unit)) return false;
+    if (G_InventoryCanUseItems(unit)) {
+        FOR_LOOP(slot, G_InventoryCapacity(unit)) {
+            edict_t *item = G_InventoryItem(unit, slot);
+            cstring_t list = item ? G_ItemAbilityList(item) : NULL;
+            if (!list) continue;
+            PARSE_LIST(list, name, parse_segment) {
+                uint32_t const code = strlen(name) == 4 ? FS_SLKKey(name) : 0;
+                uint32_t cooldown_code;
+                if (!code || (code != base && G_AbilityCode(code) != base)) continue;
+                cooldown_code = G_ItemCooldownCode(item, code);
+                if (cooldown_code && !S_SpellCooldownReady(unit, cooldown_code)) continue;
+                if (out_code) *out_code = code;
+                if (out_item) *out_item = item;
+                if (out_level) *out_level = 1;
+                return true;
+            }
+        }
+    }
+    {
+        abilityAliasRef_t const ref = S_ResolveAbilityAlias(unit, base);
+        if (ref.alias && ref.level && S_SpellCooldownReady(unit, ref.alias)) {
+            if (out_code) *out_code = ref.alias;
+            if (out_item) *out_item = NULL;
+            if (out_level) *out_level = ref.level;
+            return true;
+        }
+    }
+    return false;
+}
