@@ -1,0 +1,1 @@
+- **Riders and vehicles now lean with terrain slopes.** Ground units pitch and roll on ramps up to their `UnitUI.slk` `maxPitch` and `maxRoll` limits instead of standing level and clipping into hills, while flyers, buildings, lifted units, bridge-supported units, and portraits stay level (#3462).

@@ -135,13 +135,20 @@ the selected support surface; Open Work Work does not compare model geometry or 
 flyer can cross a building, tree, bridge, or other object. An object blocks a flyer only when its authored/static pathing
 contributes UNFLYABLE cells.
 
+## Ground Unit Slope Lean
+
+Ground units lean along terrain slopes in the WC3 renderer (`games/warcraft-3/renderer/r_unit_slope.c`, [#3462](https://github.com/saschb2b/open-work-work/issues/3462)):
+
+- `Units\UnitUI.slk` (`maxPitch`, `maxRoll`, `elevPts`, `elevRad`) plus `war3campaign.w3u` and `war3map.w3u` overrides (`umxp`, `umxr`, `uept`, `uerd`) supply per-class slope caps and sample footprints, keyed by `entityState_t.class_id` without widening the network wire format.
+- Ground units (`RF_UNIT | RF_GROUND_CONFORM`, excluding buildings, flyers, lifted units with `ground_offset > 1`, bridge-supported units, and portraits) sample `R_GetHeightAtPoint` around their interpolated origin (two-point/default axial samples for `-` and `2`, three-point tripod for `3`, four corners for `4`) and clamp pitch and roll to `±maxPitch` and `±maxRoll`.
+- Because `R_EntityPose` writes `pose->angles.pitch` and `pose->angles.roll` into `R_GetEntityMatrix`, child attachments and MDX emitters inherit the unit's slope lean automatically.
+
 ## Deliberately Not Implemented Here
 
 These related Warsmash features need broader renderer/network/pathing work and should not be faked inside
 `M_CheckGround`:
 
 - `FLOAT` swimability and full `AMPH` horizontal routing;
-- terrain slope pitch/roll from `elevRad`, `maxPitch`, and `maxRoll`;
 - shadow bridge/water semantics;
 - gradual `SetUnitFlyHeight` rate interpolation and transform takeoff/landing timers.
 
@@ -150,6 +157,7 @@ These related Warsmash features need broader renderer/network/pathing work and s
 Focused tests are in `games/warcraft-3/game/tests/t_movement.c`, `t_pathfinding.c`, and `t_api.c`:
 
 - `wc3_flyer_ground.*` (hills, pools, dry water levels, who clears the hills and whose ring hangs)
+- `renderer_unit_slope.*` (ground unit slope lean, pitch/roll clamps, non-ground exclusions, and `war3map.w3u` overrides)
 - `renderer_game.ring_of_a_flyer_hangs_in_the_air_and_any_other_lies_on_the_ground`
 - `wc3_movement.fly_height_is_added_to_support_surface`
 - `wc3_movement.flyer_uses_water_surface_before_fly_height`
