@@ -27,6 +27,7 @@
 #include "g_local.h"
 #include "core/g_camera_origin.h"
 #include "core/machine.h"
+#include "skills/gathering.h"
 #include "script/wait_clock.h"
 #include "hud/hover_label.h"
 #include "hud/mine_workers.h"
@@ -2059,27 +2060,6 @@ void G_RequestCampaignSelect(void) {
  * Skipped until the first map has been started; on the very first frame after
  * a map loads, the JASS "main" function is invoked to run map initialization
  * triggers. */
-/* The client needs only this recipient-safe activity bit for the gamepad
- * bulk-select filter; do not replicate a unit's target or order details. */
-static void G_UpdateGatheringFlags(void) {
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *unit = g_edicts + i;
-        edict_t *goal;
-        bool gathering = false;
-        if (!unit->inuse || !(unit->s.flags & EF_UNIT)) continue;
-        unit->s.flags &= ~EF_GATHERING;
-        goal = unit->orders ? unit->orders->resource_goal : NULL;
-        if (goal && goal->inuse &&
-            (!(goal->s.flags & EF_UNIT) || (goal->s.flags & EF_RESOURCE_SOURCE)))
-            gathering = true;
-        /* Wisps remain attached to a tree and intentionally have no
-         * resource_goal; their move procedure is the authoritative work state. */
-        if (unit->currentmove && unit->currentmove->proc == CAbilityWispHarvest)
-            gathering = true;
-        if (gathering) unit->s.flags |= EF_GATHERING;
-    }
-}
-
 void G_RunFrame(void) {
     int path_work_budget = WC3_PATH_WORK_BUDGET;
     cstring_t path_work_value;
