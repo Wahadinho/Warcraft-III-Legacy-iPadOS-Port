@@ -7,7 +7,7 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
-## 0.24.0 (2026-12-26)
+## 0.24.0 (2026-12-27)
 
 A LAN game goes on when its host leaves or crashes, and multiplayer games start several seconds sooner. A game you play alone saves itself every five minutes, and a double click on a replay plays it. Computers and creeps pick their targets, cast their battle spells and use their items as in Warcraft III 1.29.2, and a building in the fog stays as you last saw it. Everyone in a LAN or Internet game needs this version, and saved games and replays from older versions no longer open.
 
@@ -61,6 +61,19 @@ A LAN game goes on when its host leaves or crashes, and multiplayer games start 
 
 ### Interface, options and minimap
 
+- **Saving over a game asks first, and so does deleting one.** The question is the original's, and Cancel or Escape goes
+  back to the list. Until now one click was enough to lose a save.
+- **Load Saved Game is a page of its own in the main menu**, as in the original and in your game's language. It shows the
+  map of the selected save beside the list, with Delete and the choice for automatic saves below.
+- **The lists of saves and replays look like the original's.** Each name has a small picture, and the selected one is gold
+  on a blue bar.
+- **Saving shows the original's "Saving Game..." box** in your game's language, where an English line said "Game saved."
+  A save that could not be written says so. Escape closes the page at once, also while you type a name.
+- **The army key takes Ghouls again that once cut lumber.** A Ghoul stayed out of the army for good after its first tree,
+  also when it stood idle, walked or fought. One that is cutting lumber now is still left at its work.
+- **The squares under a building you place are red on trees.** They were green there, though nothing could be built.
+- **Zooming out no longer hides your base in a map's mist.** The mist moves back as far as you zoom out past the usual
+  distance. Cutscenes and maps that set the camera themselves keep theirs.
 - **Load Saved Game says when saves are from another version.** They were left out without a word. The Load Game panel in
   the game shows all of your saves now, not only the first dozen or so.
 - **Every save keeps what a map stored.** A save with brackets or umlauts in its name, such as one named after
@@ -86,6 +99,13 @@ A LAN game goes on when its host leaves or crashes, and multiplayer games start 
 
 ### Units, combat and sight
 
+- **Amulet of Spell Shield, Scroll of Animate Dead, and flags work as in 1.29.2.** Amulet of Spell Shield blocks one
+  hostile spell every 40 seconds with its burst and inventory cooldown sweep, Scroll of Animate Dead raises up to six
+  invulnerable corpses for 40 seconds, and the five flags and Battle Standard attach to their bearer and drop on death.
+- **Crates and barrels in The Frozen Throne campaign drop their item once.** Each crate left two copies because both
+  the map's script and the engine dropped it.
+- **Rexxar's campaign shops and Blizzard TD restock wares after you buy them.** Wares disappeared for the rest of the
+  map when a script changed a shop's stock.
 - **A unit in a fight of its own looks round every second for a better target.** A Footman at a Farm turns to the Footman
   beside him, and a Beastmaster's Hawk goes for the Gryphon Rider before a Footman.
 - **A shop serves as far as in 1.29.2.** Its reach goes from its middle to the edge of your unit. The size of the building
@@ -96,6 +116,11 @@ A LAN game goes on when its host leaves or crashes, and multiplayer games start 
 
 ### Custom maps and scripts
 
+- **Six scenario maps of Warcraft III show their texts instead of codes.** Bomber Command's board, Blizzard TD's
+  welcome text and the lines of Skibi's Castle TD, Extreme Candy War, Monolith and Worm War read `TRIGSTR_1854` and
+  the like wherever a text was joined with a name or a number. Custom maps made the same way read right too.
+- **A map's text counts as that text everywhere a script asks for one.** A name given to a player, a chat command, a
+  quest, an ability's tooltip and the length of a text now take the map's own text, as in 1.29.2.
 - **A map learns which item each shop sold.** When two shops sold in the same moment, `GetSoldItem` gave the second item to
   both triggers.
 - **A map can turn a unit's head to another unit.** `SetUnitLookAt` points a unit's head or chest at a target and keeps
@@ -107,6 +132,9 @@ A LAN game goes on when its host leaves or crashes, and multiplayer games start 
 
 ### Looks and sound
 
+- **Riders and vehicles lean with terrain slopes on ramps and hills.** Ground units pitch and roll with the slope
+  instead of standing level and clipping into hills, while flyers, buildings, lifted units, bridge-supported units, and
+  portraits stay level.
 - **Blight stays off water, cliffs and rock.** A hole in it is as wide as in 1.29.2, and cleared Blight leaves no black strip
   at its northern edge.
 
@@ -114,6 +142,9 @@ A LAN game goes on when its host leaves or crashes, and multiplayer games start 
 
 - **A loaded LAN game is no longer dark.** Everybody's screen stayed as dim as behind the "Saving Game..." box until
   somebody paused the game and went on, and single units or a gold mine could be missing.
+- **A save keeps the whole name you give it.** Everything after the first space was lost, so "Base one" and "Base two"
+  were the same save, and the second one replaced the first.
+- **A replay with a long name can be saved over.** Yes in the question did nothing.
 
 ## 0.23.0 (2026-12-24)
 
