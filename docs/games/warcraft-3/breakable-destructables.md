@@ -168,35 +168,20 @@ at `2000..3000`, and non-looping `Birth` at `3333..10000`. Restore with
 `birth=true` plays the full Birth sequence before Stand; `birth=false` selects
 Stand immediately.
 
-## Inline Item Drops
+## Item Drops (Measured in 1.29.2)
 
-Placed destructables retain borrowed references to their parsed
-`war3map.doo` inline item sets for the lifetime of the loaded map. On a normal
-death, each set receives one 0–99 roll and selects at most one entry by
-cumulative percentage. Probability left below 100 intentionally produces no
-item.
+World Editor records a placed crate or barrel's item drops both in `war3map.doo` (`droppedItemSetPtr` and inline
+`droppableItemSets`) and as a generated `Doodad..._DropItems` trigger on `EVENT_WIDGET_DEATH` in `war3map.j`.
+Measured on 2026-12-26 in 1.29.2 on `HumanX01.w3x` (`crate-drops.j`, breaking all 47 crates and barrels):
 
-Loot is marked processed before selection and spawning, so duplicate lethal
-hits, callbacks, or repeated kill requests cannot create extra items. Static
-pathing is rebuilt first; selected valid rawcodes then spawn through
-`SP_SpawnAtLocation` as ordinary neutral-passive world items. Multiple results
-are distributed around the destroyed object rather than stacked at one point.
-Invalid item rawcodes are reported and skipped.
+- With the map's triggers present, 1.29.2 leaves 22 items (1 already on the map plus 21 from triggers).
+- With the triggers removed from `war3map.j` while keeping all 21 crates' `war3map.doo` drop records intact,
+  1.29.2 leaves 1 item (0 dropped).
 
-## Map Random-Item Tables
-
-A placement's `droppedItemSetPtr` is retained alongside its inline item sets.
-At death it is resolved against the `war3map.w3i` random-item tables by the
-table's explicit `tableNumber`; it is not treated as an array index. Each set
-in the resolved table receives its own 0–99 roll and contributes at most one
-item using the same cumulative-percentage and no-item-remainder rules as an
-inline set.
-
-Inline and table results are collected before spawning, so all selected items
-share the same radial placement behavior. Missing tables, empty tables and
-sets, zero IDs, and invalid item rawcodes are skipped safely. Encoded `YYI*`
-random-item placeholders are recognized and reported but are not yet expanded
-into item-level/class selections.
+1.29.2 therefore drops destructable items exclusively through the map's JASS death triggers, just like creeps.
+Open Work Work retains `drop_sets` and `item_table` only as parsed placement metadata and does not spawn items
+directly from `war3map.doo` on destructable death (`#3497`). Regression:
+`wc3_shops_and_crates.crate_with_doo_drops_and_trigger_drops_only_from_trigger`.
 
 ## Events And Scripted Lifecycle
 
@@ -206,10 +191,10 @@ each native's life, and when the triggers run.
 
 All destructable lifecycle natives now use the authoritative transitions:
 
-- `KillDestructable` performs death animation, pathing replacement, loot, and
-  one death event.
-- `RemoveDestructable` reports a death, then unlinks and frees the object without
-  loot and rebuilds static pathing.
+- `KillDestructable` performs death animation, pathing replacement, and
+  one death event (any item drop comes from the map's death trigger).
+- `RemoveDestructable` reports a death, then unlinks and frees the object
+  and rebuilds static pathing.
 - `SetDestructableLife` kills under 0.401 and restores a dead object when assigned
   positive life.
 - `DestructableRestoreLife` restores a dead one's targetability, alive pathing,
@@ -217,10 +202,8 @@ All destructable lifecycle natives now use the authoritative transitions:
 - `CreateDeadDestructable` and its Z variant create the dead presentation
   without processing a gameplay death.
 
-Restoring a dead destructable begins a new lifecycle and resets its one-life
-loot guard. A later genuine death can therefore publish another event and
-resolve its configured drops again. Initially dead and explicitly dead-created
-objects are marked as already processed until restored.
+Restoring a dead destructable begins a new lifecycle so a later genuine death
+can publish another `EVENT_WIDGET_DEATH` event.
 
 Dead remains keep their model and continue rendering. A transmitted entity
 flag maps to a renderer-only `RF_NOT_SELECTABLE` flag, excluding the remains

@@ -6,9 +6,6 @@
 #include "sc2api/sc2api_server.h"
 #endif
 
-#define DESTRUCTABLE_DROP_RADIUS 32.0f // world units; separates multiple drops around one destroyed object
-#define NO_RANDOM_ITEM_TABLE ((uint32_t)-1) // table index; war3map.doo sentinel meaning no random-item table
-#define RANDOM_ITEM_PREFIX_MASK 0x00ffffff // bits; compare the YYI prefix while ignoring its encoded selector byte
 #define DESTRUCTABLE_GRID 64.0f // world units; 1.29.2 truncates a destructable's point to this grid (#1639)
 
 /* One axis of G_PutDestructableOnGrid: toward 0 to a multiple of 64, then 32 away from 0 when the turned pathing
@@ -149,7 +146,6 @@ void G_ActivateScriptedDestructable(edict_t *ent,
     ent->s.scale = scale;
 
     G_GetDestructable(ent)->dead = false;
-    G_GetDestructable(ent)->loot_processed = false;
 
     /*
      * CreateDestructable creates the normal active form, even when the
@@ -226,146 +222,6 @@ bool G_DestructableAcceptsSmartAttack(edict_t const *attacker, edict_t const *ta
         (target->targtype == TARG_DEBRIS || target->targtype == TARG_WALL);
 }
 
-/* Resolve one 0..99 roll against cumulative percentages. Any unused remainder
- * intentionally represents no item, matching the map editor's item-set data. */
-uint32_t G_SelectDropItem(droppableItem_t const *entries, uint32_t count, uint32_t roll) {
-    uint32_t threshold = 0;
-
-    if (!entries || roll >= 100) {
-        return 0;
-    }
-    FOR_LOOP(i, count) {
-        int32_t chance = entries[i].chanceToDrop;
-
-        if (chance <= 0) {
-            continue;
-        }
-        threshold += MIN((uint32_t)chance, 100 - threshold);
-        if (roll < threshold) {
-            return entries[i].itemID;
-        }
-        if (threshold == 100) {
-            break;
-        }
-    }
-    return 0;
-}
-
-uint32_t G_SelectRandomTableItem(mapRandomItem_t const *entries, uint32_t count, uint32_t roll) {
-    uint32_t threshold = 0;
-
-    if (!entries || roll >= 100) {
-        return 0;
-    }
-    FOR_LOOP(i, count) {
-        uint32_t chance = entries[i].chance;
-
-        threshold += MIN(chance, 100 - threshold);
-        if (roll < threshold) {
-            return entries[i].itemID;
-        }
-        if (threshold == 100) {
-            break;
-        }
-    }
-    return 0;
-}
-
-mapRandomItemTable_t const *G_FindRandomItemTable(uint32_t table_number) {
-    if (!level.mapinfo || !level.mapinfo->randomItems ||
-        table_number == NO_RANDOM_ITEM_TABLE) {
-        return NULL;
-    }
-    FOR_LOOP(i, level.mapinfo->num_randomItems) {
-        if (level.mapinfo->randomItems[i].tableNumber == table_number) {
-            return &level.mapinfo->randomItems[i];
-        }
-    }
-    return NULL;
-}
-
-static bool G_IsEncodedRandomItem(uint32_t item_id) {
-    return (item_id & RANDOM_ITEM_PREFIX_MASK) == (MAKEFOURCC('Y', 'Y', 'I', 0) & RANDOM_ITEM_PREFIX_MASK);
-}
-
-static void G_QueueDestructableDrop(uint32_t item_id,
-                                    uint32_t *selected,
-                                    uint32_t *selected_count) {
-    cstring_t item_file;
-
-    if (!item_id) return;
-    if (G_IsEncodedRandomItem(item_id)) {
-        /* TODO: YYI* entries require item-class/level expansion that is not
-         * represented by the parsed map table yet. */
-        fprintf(stderr, "G_SpawnDestructableLoot: unsupported encoded random item 0x%08x\n", item_id);
-        return;
-    }
-    item_file = G_ItemData(item_id)->file;
-    if (!item_file || !*item_file) {
-        fprintf(stderr, "G_SpawnDestructableLoot: invalid item ID 0x%08x\n", item_id);
-        return;
-    }
-    selected[(*selected_count)++] = item_id;
-}
-
-/* Spawn each selected inline or map-table drop as a normal neutral-passive
- * world item.
- * Marking first makes the operation safe against callbacks or repeated kills. */
-void G_SpawnDestructableLoot(edict_t *ent) {
-    destructable_t *dstr = G_GetDestructable(ent);
-    mapRandomItemTable_t const *table;
-    uint32_t *selected;
-    uint32_t selected_count = 0;
-    uint32_t max_selected;
-
-    if (!ent || !G_IsDestructable(ent) || !dstr->dead || dstr->loot_processed) return;
-    dstr->loot_processed = true;
-    table = G_FindRandomItemTable(dstr->item_table);
-    if (dstr->item_table != NO_RANDOM_ITEM_TABLE && !table) {
-        fprintf(stderr, "G_SpawnDestructableLoot: missing random item table %u\n",
-                (unsigned)dstr->item_table);
-    }
-    max_selected = ARRAY_COUNT(dstr->drop_sets) +
-        (table && table->sets ? table->num_sets : 0);
-    if (!max_selected) return;
-
-    selected = gi.MemAlloc(sizeof(*selected) * max_selected);
-    FOR_LOOP(i, ARRAY_COUNT(dstr->drop_sets)) {
-        droppableItemSet_t const *set = dstr->drop_sets + i;
-        uint32_t item_id, roll;
-
-        if (!set->droppableItems || set->num_droppableItems <= 0) continue;
-        roll = (uint32_t)(G_Rand() % 100);
-        item_id = G_SelectDropItem(set->droppableItems, (uint32_t)set->num_droppableItems, roll);
-        G_QueueDestructableDrop(item_id, selected, &selected_count);
-    }
-    if (table && table->sets) {
-        FOR_LOOP(i, table->num_sets) {
-            mapRandomItemSet_t const *set = &table->sets[i];
-            uint32_t item_id, roll;
-
-            if (!set->items || !set->num_items) continue;
-            roll = (uint32_t)(G_Rand() % 100);
-            item_id = G_SelectRandomTableItem(set->items, set->num_items, roll);
-            G_QueueDestructableDrop(item_id, selected, &selected_count);
-        }
-    }
-
-    FOR_LOOP(i, selected_count) {
-        float angle = selected_count > 1 ? 2.0f * M_PI * (float)i / (float)selected_count : 0.0f;
-        float radius = selected_count > 1 ? DESTRUCTABLE_DROP_RADIUS : 0.0f;
-        vec2_t point = {
-            ent->s.origin.x + cosf(angle) * radius,
-            ent->s.origin.y + sinf(angle) * radius,
-        };
-
-        edict_t *item = SP_SpawnAtLocation(selected[i], PLAYER_NEUTRAL_PASSIVE, &point);
-
-        if (!item) fprintf(stderr, "G_SpawnDestructableLoot: failed to spawn item 0x%08x\n", selected[i]);
-    }
-    gi.MemFree(selected);
-}
-
 static bool G_EnterDestructableDeathState(edict_t *ent,
                                           edict_t *killer,
                                           bool publish_event,
@@ -393,15 +249,11 @@ static bool G_EnterDestructableDeathState(edict_t *ent,
     if (rebuild_pathing) {
         CM_BakeStaticObstacles();
     }
-    if (publish_event) {
-        G_SpawnDestructableLoot(ent);
+    /* Fix (#3497): 1.29.2 never drops items from war3map.doo directly; World Editor emits Doodad..._DropItems triggers
+     * on EVENT_WIDGET_DEATH for every crate/barrel drop (HumanX01 with triggers stripped left 0 dropped items in 1.29.2).
+     * Spawning war3map.doo drops here doubled every TFT campaign crate and barrel item. */
+    if (publish_event)
         G_PublishEvent(ent, EVENT_WIDGET_DEATH); /* without a killer, also after a harvest or a shell (tree-death-more.j) */
-    } else {
-        /* Initially dead and CreateDeadDestructable instances did not die in
-         * gameplay, so they must not expose deferred loot. Restoration starts
-         * a fresh lifecycle and clears this guard. */
-        G_GetDestructable(ent)->loot_processed = true;
-    }
 
     /* The lifecycle is complete before an optional compatibility callback is
      * invoked. tree_die is only the legacy entry point back into this function. */
@@ -427,7 +279,6 @@ void G_InitializeDestructablePlacement(edict_t *ent, doodad_t const *placement) 
     dstr->editor_id = placement->unitID;
     dstr->item_table = placement->droppedItemSetPtr;
     G_BindDestructablePlacement(ent, dstr, placement);
-    dstr->loot_processed = false;
     dstr->placement_solid = (placement->flags & 2) != 0;
     visible = placement->flags != 0;
     if (visible) {
@@ -476,7 +327,6 @@ bool G_RestoreDestructable(edict_t *ent, float life, bool birth) {
 
     ent->health.value = life;
     dstr->dead = false;
-    dstr->loot_processed = false;
     ent->svflags &= ~SVF_DEADMONSTER;
     ent->aiflags &= ~AI_HOLD_FRAME;
 

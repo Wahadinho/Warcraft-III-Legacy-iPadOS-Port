@@ -348,7 +348,7 @@ static uint32_t const save_magic = MAKEFOURCC('W', '3', 'S', 'V');
 /* Browser version 214 has what a script points a part of a unit's model at (native 354). */
 /* Browser version 215 has the buildings each player remembers in the fog (native 355). */
 /* Browser version 216 writes a long record without its zeros (native 356). */
-static uint32_t const save_version = 216;
+static uint32_t const save_version = 217;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -646,7 +646,7 @@ static uint32_t const save_version = 216;
 /* Version 354 adds the lookAt_t pool and entityState_t.look_part and look_offset, and moves event in it (#2935). */
 /* Version 355 adds the lastSeen_t pool and visibility_t.recalled: the buildings each player remembers (#3249). */
 /* Version 356 writes a record of 64 bytes and more without its zeros (session/save_bytes.c, #2968). */
-static uint32_t const save_version = 356;
+static uint32_t const save_version = 357;
 
 #endif
 
@@ -1704,8 +1704,10 @@ static field_t const stock_fields[] = {
     F(stock_s, unit_slots, F_INT),
     F(stock_s, items_initialized, F_INT),
     FC(stock_s, items, F_STRUCT, MAX_SHOP_STOCK, shop_stock_item_fields, item_count),
+    FC(stock_s, added_items, F_STRUCT, MAX_SHOP_STOCK, shop_stock_item_fields, added_item_count),
     F(stock_s, units_initialized, F_INT),
     FC(stock_s, units, F_STRUCT, MAX_SHOP_STOCK, shop_stock_item_fields, unit_count),
+    FC(stock_s, added_units, F_STRUCT, MAX_SHOP_STOCK, shop_stock_item_fields, added_unit_count),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
