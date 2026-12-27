@@ -11,6 +11,7 @@
 #include "r_ubersplat.h"
 #include "w3m/r_war3map.h"
 #include "r_weather.h"
+#include "r_unit_slope.h"
 #include "common/stb_slk.h"
 #include "games/warcraft-3/common/minimap_render.h"
 #include "games/warcraft-3/common/player_colors.h"
@@ -908,6 +909,7 @@ void R_LoadAssets(void) {
     R_W3LoadSpawnData();
     R_W3LoadSplatData();
     R_W3LoadUberSplatData();
+    R_W3LoadUnitSlopeData();
     memset(event_state, 0, sizeof(event_state));
 
     FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
@@ -962,6 +964,7 @@ void R_Shutdown(void) {
     R_W3FreeSpawnData(false);
     R_W3FreeSplatData();
     R_W3FreeUberSplatData();
+    R_W3FreeUnitSlopeData();
     memset(event_state, 0, sizeof(event_state));
     R_W3ShutdownShadowShader();
     R_WeatherShutdown();
@@ -1500,6 +1503,8 @@ void R_RegisterMap(cstring_t mapFileName) {
     R_W3LoadSpawnData();
     R_W3LoadSplatData();
     R_W3LoadUberSplatData();
+    R_W3LoadUnitSlopeData();
+    R_W3ReloadUnitSlopeMapOverrides();
     MAP_LOAD_LOG("map=%s phase=renderer-register-event-data ms=%.3f\n",
                      mapFileName, MAP_LOAD_NOW() - stage_start);
     memset(event_state, 0, sizeof(event_state));
@@ -1568,8 +1573,10 @@ void R_SetupEnvironmentLighting(void) {
 typedef struct {
     vec3_t origin;
     float angle, scale;
-    uint32_t tilt;
+    uint32_t tilt, slope_class_id;
 } wc3MatrixPoseKey_t;
+_Static_assert(sizeof(wc3MatrixPoseKey_t) == sizeof(vec3_t) + 2 * sizeof(float) + 2 * sizeof(uint32_t),
+               "wc3MatrixPoseKey_t must have no padding bytes for memcmp");
 
 typedef struct {
     wc3MatrixPoseKey_t key;
@@ -1633,11 +1640,19 @@ static uint32_t R_W3EffectTilt(renderEntity_t const *entity) {
     return (entity->flags & RF_NOT_SELECTABLE) && !entity->attachment_name ? entity->hover_value : 0;
 }
 
+static bool R_W3EntityUsesUnitSlope(renderEntity_t const *entity) {
+    return entity && tr.world && !(tr.viewDef.rdflags & RDF_PORTRAIT) &&
+           entity->class_id && (entity->flags & RF_UNIT) && (entity->flags & RF_GROUND_CONFORM) &&
+           !(entity->flags & (RF_BUILDING | RF_RING_ALOFT | RF_GROUND_SURFACE_SUPPORT)) &&
+           entity->ground_offset <= 1.0f;
+}
+
 static void R_W3GetViewEntityMatrix(renderEntity_t const *entity, mat4_t *matrix) {
     if (R_W3ResolveAttachmentMatrix(entity, matrix)) return;
     uint32_t index = R_W3ViewMatrixSceneIndex(entity);
-    wc3MatrixPoseKey_t key = { .origin = entity->origin,
-                               .angle = entity->angle, .scale = entity->scale, .tilt = R_W3EffectTilt(entity) };
+    wc3MatrixPoseKey_t key = { .origin = entity->origin, .angle = entity->angle, .scale = entity->scale,
+                               .tilt = R_W3EffectTilt(entity),
+                               .slope_class_id = R_W3EntityUsesUnitSlope(entity) ? entity->class_id : 0 };
     wc3ViewMatrixEntry_t *entry = NULL;
 
     if (index != UINT32_MAX) {
@@ -2916,6 +2931,10 @@ mat4_t const *R_EntityPose(renderEntity_t const *entity, modelPose_t *pose) {
         Matrix4_identity(&pose->basis);
         Matrix4_rotate(&pose->basis, &angles, ROTATE_ZYX);
         return &pose->basis;
+    }
+    if (R_W3EntityUsesUnitSlope(entity)) {
+        R_W3UnitSlopeAngles(entity->class_id, entity->origin.x, entity->origin.y, entity->angle, entity->scale,
+                            &pose->angles.pitch, &pose->angles.roll);
     }
     return &wc3_model_basis;
 }

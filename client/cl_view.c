@@ -415,6 +415,7 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     re->tint = ent->tint_valid ? ent->tint : COLOR32_WHITE;
     re->fade_shadow = ef & EF_FADE_SHADOW;
     re->number = ent->current.number;
+    re->class_id = ent->current.class_id;
     re->pointed = CL_EntityAllowsWorldHover(&ent->current);
     re->hover_bar = ef & EF_HOVER_HEALTH;
     re->hover_value = ent->current.hover_value;
