@@ -127,15 +127,15 @@ main-menu-only session boundary and must not be used for WC3 Quit Mission becaus
 `CL_Disconnect()` and immediately show the menu while the campaign server/game module is still alive, because game teardown owns
 FDF/template state that the front-end must rebuild afterward.
 
-Campaign Quit Mission resolves its race-specific menu command only after the frontend has rebuilt the single-player screen. In
-particular, `menu_single_player_campaign_night_elf` must use `UI_RequestScreen()` with a configure callback that selects the
-`NightElf` key after `SinglePlayerMenu_Init()` loads `CampaignStrings.txt`; calling `SinglePlayerMenu_LaunchCampaign()` directly
-can run while no frontend screen is active and its campaign table is empty. The resulting `UI: unknown campaign 'NightElf'` leaves
+A mission that ends its campaign resolves its race-specific menu command only after the frontend has rebuilt the single-player
+screen. Every `menu_single_player_campaign_<race>` command must use `UI_RequestScreen()` with a configure callback that selects
+the campaign after `SinglePlayerMenu_Init()` loads `CampaignStrings.txt`; calling `SinglePlayerMenu_LaunchCampaign()` directly
+can run while no frontend screen is active and its campaign table is empty. The resulting `UI: unknown campaign 'orc'` leaves
 the player on a blank screen. That direct route also skips `SinglePlayerMenu_ShowCampaign()`, which normally builds the visible
 campaign list. When Back returns from the mission selector, it must refresh progress and rebuild the list from the campaign table
 already loaded by `SinglePlayerMenu_Init()`; it should not parse `CampaignStrings.txt` again. The regression
-`menu_fdf.campaign_return_shortcut_loads_campaign_data_after_gameplay` covers both transitions and asserts the strings file is read
-once.
+`menu_fdf.campaign_return_shortcut_loads_campaign_data_after_gameplay` covers both transitions for every
+campaign and asserts the strings file is read once.
 
 Use ordinary `onclick` strings for server-owned state transitions such as `menu_endgame` and `menu_confirm_exit`. Load uses
 `close_window_command ...` with a control placeholder for the resolved inner save-list control; Save and Delete send
