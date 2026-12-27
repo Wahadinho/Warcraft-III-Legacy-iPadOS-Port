@@ -127,8 +127,10 @@ uint32_t G_ItemCooldownCode(edict_t const *item, uint32_t ability_code) {
 void G_StartItemCooldown(edict_t *unit, edict_t const *item, uint32_t ability_code, uint32_t level) {
     uint32_t const cooldown_code = G_ItemCooldownCode(item, ability_code);
     float const duration = S_SpellNumber(ability_code, ABILITY_NUMBER_COOLDOWN, level);
-    if (unit && cooldown_code && duration > 0.0f)
+    if (unit && cooldown_code && duration > 0.0f) {
         S_SpellStartCooldownDuration(unit, cooldown_code, duration);
+        G_RefreshInventoryUI(unit);
+    }
 }
 
 static bool G_ItemSendAbilityMessage(edict_t *unit, edict_t const *item, abilityMsg_t msg) {
@@ -928,8 +930,12 @@ void G_DropInventoryOnDeath(edict_t *unit) {
     FOR_LOOP(slot, capacity) {
         edict_t *item = G_InventoryItem(unit, slot);
         item_t *rec = G_ItemState(item);
+        ItemData_t const *data;
+        bool item_drop;
         if (!rec || G_ItemAbilitiesPreventDrop(unit, item)) continue;
-        if (rec->drop_on_death_set ? rec->drop_on_death : default_drop)
+        data = item->data.ItemData ? item->data.ItemData : G_ItemData(item->class_id);
+        item_drop = data && data->drop;
+        if (rec->drop_on_death_set ? rec->drop_on_death : (default_drop || item_drop))
             G_DropItemAtInternal(unit, slot, &at, false);
     }
 }
