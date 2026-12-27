@@ -42,6 +42,15 @@ static buildingGround_t building_ground(edict_t const *building) {
     return building->spawn_time && G_Time() - building->spawn_time < GROUND_COMES_MS ? GROUND_COMES : GROUND_THERE;
 }
 
+/* A tree blocks through its pathing texture alone and has no collision radius, so the placement grid drew green squares
+ * on it where the order was then refused. A walkable one, a bridge, has a texture that opens ground instead. */
+static void destructable_footprint(edict_t const *ent, entityState_t *state) {
+    if (!ent->pathtex || (state->renderfx & RF_HIDDEN) || (state->flags & EF_GROUND_SURFACE)) return;
+    pathTexTransform_t const turned = CM_GetPathTexTransform(ent);
+    state->pathing_width = turned.width;
+    state->pathing_height = turned.height;
+}
+
 void S_BuildingGround(edict_t const *ent, entityState_t *state) {
     if (state->splat) {
         buildingGround_t const ground = building_ground(ent);
@@ -49,4 +58,5 @@ void S_BuildingGround(edict_t const *ent, entityState_t *state) {
         if (ground == GROUND_NONE) state->splat = 0;
     }
     if (G_UnitIsStructure(ent) || ent->think == left_footprint_think) building_footprint(ent, state);
+    else if (G_GetDestructable(ent)) destructable_footprint(ent, state);
 }
