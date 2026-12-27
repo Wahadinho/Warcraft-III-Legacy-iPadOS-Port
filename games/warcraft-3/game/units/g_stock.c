@@ -88,7 +88,9 @@ static void G_ResetItemStock(edict_t *unit) {
     if (!unit) return;
     wares->items_initialized = false;
     wares->item_count = 0;
+    wares->added_item_count = 0;
     memset(wares->items, 0, sizeof(wares->items));
+    memset(wares->added_items, 0, sizeof(wares->added_items));
 }
 
 static void G_ResetUnitStock(edict_t *unit) {
@@ -96,7 +98,17 @@ static void G_ResetUnitStock(edict_t *unit) {
     if (!unit) return;
     wares->units_initialized = false;
     wares->unit_count = 0;
+    wares->added_unit_count = 0;
     memset(wares->units, 0, sizeof(wares->units));
+    memset(wares->added_units, 0, sizeof(wares->added_units));
+}
+
+/* Slot limits bound only script-added Asid/Asud stock; own Sellitems/Sellunits stay intact (#3498). */
+static void G_TrimDynamicStock(shopStockItem_t *entries, uint32_t *count, uint32_t slots) {
+    uint32_t const limit = MIN(slots, (uint32_t)MAX_SHOP_STOCK);
+    if (*count <= limit) return;
+    memset(&entries[limit], 0, (*count - limit) * sizeof(entries[0]));
+    *count = limit;
 }
 
 /* Units created after a global slot change inherit the current capacities. */
@@ -123,11 +135,11 @@ void G_SetAllStockSlots(bool items, int32_t slots) {
         if (items) {
             if (wares->item_slots == value) continue;
             wares->item_slots = value;
-            G_ResetItemStock(unit);
+            G_TrimDynamicStock(wares->added_items, &wares->added_item_count, value);
         } else {
             if (wares->unit_slots == value) continue;
             wares->unit_slots = value;
-            G_ResetUnitStock(unit);
+            G_TrimDynamicStock(wares->added_units, &wares->added_unit_count, value);
         }
     }
 }
@@ -145,20 +157,20 @@ void G_SetStockSlots(edict_t *unit, bool items, int32_t slots) {
     if (items) {
         if (wares->item_slots == value) return;
         wares->item_slots = value;
-        G_ResetItemStock(unit);
+        G_TrimDynamicStock(wares->added_items, &wares->added_item_count, value);
     } else {
         if (wares->unit_slots == value) return;
         wares->unit_slots = value;
-        G_ResetUnitStock(unit);
+        G_TrimDynamicStock(wares->added_units, &wares->added_unit_count, value);
     }
 }
 
-/* Identifies live units whose authored merchandise makes them shops. */
+/* Identifies live units whose authored or script-added merchandise makes them shops. */
 bool G_IsItemShop(edict_t const *shop) {
     stock_t *wares = G_GetStock(shop);
     if (!shop || !shop->inuse || !shop->class_id || M_IsDead((edict_t *)shop)) return false;
     cstring_t items = G_GetShopItemList(shop);
-    return (items && *items) || (wares && wares->items_initialized && wares->item_count);
+    return (items && *items) || (wares && ((wares->items_initialized && wares->item_count) || wares->added_item_count));
 }
 
 bool G_IsUnitShop(edict_t const *shop) {
@@ -167,7 +179,7 @@ bool G_IsUnitShop(edict_t const *shop) {
 
     if (!shop || !shop->inuse || !shop->class_id || M_IsDead((edict_t *)shop)) return false;
     units = shop->data.UnitProfile ? shop->data.UnitProfile->sellUnits : NULL;
-    return (units && *units) || (wares && wares->units_initialized && wares->unit_count);
+    return (units && *units) || (wares && ((wares->units_initialized && wares->unit_count) || wares->added_unit_count));
 }
 
 static bool G_AbilityIsNeutralBuilding(uint32_t code) {
@@ -751,56 +763,89 @@ static void G_StartStockRestock(shopStockItem_t *entry, int32_t regen_seconds) {
     entry->delay_end = now + regen;
 }
 
-static void G_UpdateItemStockEntry(edict_t *shop, uint32_t index) {
-    stock_t *wares = G_GetStock(shop);
-    ItemData_t const *item;
-
-    if (!shop || index >= wares->item_count) return;
-    item = G_ItemData(wares->items[index].id);
-    if (item) G_UpdateStockEntry(&wares->items[index], item->stockRegen);
+static void G_UpdateItemEntry(shopStockItem_t *entry) {
+    ItemData_t const *item = entry ? G_ItemData(entry->id) : NULL;
+    if (item) G_UpdateStockEntry(entry, item->stockRegen);
 }
 
-static int32_t G_FindShopItemStock(edict_t *shop, uint32_t item_id) {
+static void G_StartItemEntryRestock(shopStockItem_t *entry) {
+    ItemData_t const *item;
+    if (!entry) return;
+    item = G_ItemData(entry->id);
+    /* A map that explicitly sets a zero replenish interval means no cooldown: the slot refills at once. */
+    if (G_MapItemHasInstantRestock(entry->id)) {
+        entry->current = MAX(0, entry->maximum);
+        return;
+    }
+    if (item) G_StartStockRestock(entry, item->stockRegen);
+}
+
+static shopStockItem_t *G_FindStockEntryIn(shopStockItem_t *entries, uint32_t count, uint32_t id) {
+    FOR_LOOP(i, count) if (entries[i].id == id) return &entries[i];
+    return NULL;
+}
+
+/* Dynamic stock lives in its own FIFO-evicted list separate from authored Sellitems/Sellunits (#3498).
+ * In 1.29.2 (stock-own-wares.j), adding past the slot limit drops the oldest dynamic entry while leaving own wares. */
+static shopStockItem_t *G_AddDynamicStockEntry(shopStockItem_t *entries, uint32_t *count, uint32_t slots,
+                                               uint32_t id, int32_t current, int32_t maximum) {
+    uint32_t const limit = MIN(slots, (uint32_t)MAX_SHOP_STOCK);
+    shopStockItem_t *slot;
+    if (!limit) return NULL;
+    slot = G_FindStockEntryIn(entries, *count, id);
+    if (!slot) {
+        if (*count >= limit) {
+            if (limit > 1u) memmove(&entries[0], &entries[1], (limit - 1u) * sizeof(entries[0]));
+            slot = &entries[limit - 1u];
+            *count = limit;
+        } else {
+            slot = &entries[(*count)++];
+        }
+    }
+    *slot = (shopStockItem_t){
+        .id = id,
+        .current = MIN(MAX(0, current), MAX(0, maximum)),
+        .maximum = MAX(0, maximum),
+    };
+    return slot;
+}
+
+static bool G_RemoveDynamicStockEntry(shopStockItem_t *entries, uint32_t *count, uint32_t id) {
+    FOR_LOOP(i, *count) {
+        if (entries[i].id != id) continue;
+        if (i + 1u < *count)
+            memmove(&entries[i], &entries[i + 1u], (*count - i - 1u) * sizeof(entries[0]));
+        (*count)--;
+        memset(&entries[*count], 0, sizeof(entries[0]));
+        return true;
+    }
+    return false;
+}
+
+static shopStockItem_t *G_FindItemToSell(edict_t *shop, uint32_t item_id) {
     stock_t *wares;
+    shopStockItem_t *added, *own;
+    if (!shop) return NULL;
     G_InitItemStock(shop);
     wares = G_GetStock(shop); /* Initialization attaches the record for a shop without stock. */
-    FOR_LOOP(i, shop ? wares->item_count : 0) {
-        if (wares->items[i].id != item_id) continue;
-        G_UpdateItemStockEntry(shop, i);
-        return (int32_t)i;
-    }
-    return -1;
+    added = G_FindStockEntryIn(wares->added_items, wares->added_item_count, item_id);
+    own = G_FindStockEntryIn(wares->items, wares->item_count, item_id);
+    if (added) G_UpdateItemEntry(added);
+    if (own) G_UpdateItemEntry(own);
+    /* When both exist, sell script-added stock first so Blizzard.j's RemovePurchasedItem drops it while keeping own (#3498). */
+    if (added && added->current > 0) return added;
+    if (own && own->current > 0) return own;
+    return added ? added : own;
 }
 
-/* Initializes and restocks the live merchandise; returns its entry count. */
+/* Initializes and restocks the live merchandise (own and script-added); returns its entry count. */
 uint32_t G_UpdateShopItemStock(edict_t *shop) {
     stock_t *wares;
     G_InitItemStock(shop);
     wares = G_GetStock(shop); /* Initialization attaches the record for a shop without stock. */
-    FOR_LOOP(i, wares->item_count) G_UpdateItemStockEntry(shop, i);
-    return wares->item_count;
-}
-
-static void G_StartItemRestock(edict_t *shop, uint32_t index) {
-    stock_t *wares = G_GetStock(shop);
-    ItemData_t const *item;
-
-    if (!shop || index >= wares->item_count) return;
-    item = G_ItemData(wares->items[index].id);
-    /* A map that explicitly sets a zero replenish interval means no cooldown: the slot refills at once. */
-    if (G_MapItemHasInstantRestock(wares->items[index].id)) {
-        wares->items[index].current = MAX(0, wares->items[index].maximum);
-        return;
-    }
-    if (item) G_StartStockRestock(&wares->items[index], item->stockRegen);
-}
-
-static int32_t G_FindItemStockEntry(edict_t *shop, uint32_t item_id) {
-    stock_t *wares = G_GetStock(shop);
-    if (!shop) return -1;
-    FOR_LOOP(i, wares->item_count)
-        if (wares->items[i].id == item_id) return (int32_t)i;
-    return -1;
+    FOR_LOOP(i, wares->item_count) G_UpdateItemEntry(&wares->items[i]);
+    FOR_LOOP(i, wares->added_item_count) G_UpdateItemEntry(&wares->added_items[i]);
+    return wares->item_count + wares->added_item_count;
 }
 
 /* Dynamic item stock mirrors Warcraft's neutral-shop natives: supplied
@@ -808,8 +853,7 @@ static int32_t G_FindItemStockEntry(edict_t *shop, uint32_t item_id) {
  * later replenishment. */
 bool G_AddItemStock(edict_t *shop, uint32_t item_id, int32_t current, int32_t maximum) {
     ItemData_t const *item;
-    int32_t index;
-    uint32_t limit;
+    shopStockItem_t *entry;
 
     if (!shop || !shop->inuse || !G_ActorHasSkill(shop, "Asid")) return false;
     item = G_ItemData(item_id);
@@ -817,36 +861,21 @@ bool G_AddItemStock(edict_t *shop, uint32_t item_id, int32_t current, int32_t ma
 
     G_InitItemStock(shop);
     stock_t *wares = G_GetStock(shop); /* Initialization attaches the record for a shop without stock. */
-    index = G_FindItemStockEntry(shop, item_id);
-    if (index < 0) {
-        limit = MIN(wares->item_slots, (uint32_t)MAX_SHOP_STOCK);
-        if (wares->item_count >= limit) return false;
-        index = (int32_t)wares->item_count++;
-    }
-
-    wares->items[index] = (shopStockItem_t){
-        .id = item_id,
-        .current = MIN(MAX(0, current), MAX(0, maximum)),
-        .maximum = MAX(0, maximum),
-    };
-    G_StartItemRestock(shop, (uint32_t)index);
+    entry = G_AddDynamicStockEntry(wares->added_items, &wares->added_item_count, wares->item_slots,
+                                   item_id, current, maximum);
+    if (!entry) return false;
+    G_StartItemEntryRestock(entry);
+    G_InvalidateUnitCommands(shop);
     return true;
 }
 
 void G_RemoveItemStock(edict_t *shop, uint32_t item_id) {
-    int32_t index;
-
     if (!shop || !shop->inuse || !G_ActorHasSkill(shop, "Asid")) return;
     G_InitItemStock(shop);
     stock_t *wares = G_GetStock(shop); /* Initialization attaches the record for a shop without stock. */
-    index = G_FindItemStockEntry(shop, item_id);
-    if (index < 0) return;
-    if ((uint32_t)index + 1u < wares->item_count)
-        memmove(&wares->items[index], &wares->items[index + 1],
-                (wares->item_count - (uint32_t)index - 1u) * sizeof(wares->items[0]));
-    wares->item_count--;
-    memset(&wares->items[wares->item_count], 0, sizeof(wares->items[0]));
-    G_InvalidateUnitCommands(shop);
+    /* Fix (#3498): RemoveItemFromStock removes only script-added Asid wares; own Sellitems stay and restock. */
+    if (G_RemoveDynamicStockEntry(wares->added_items, &wares->added_item_count, item_id))
+        G_InvalidateUnitCommands(shop);
 }
 
 void G_AddItemStockAll(uint32_t item_id, int32_t current, int32_t maximum) {
@@ -913,36 +942,29 @@ static void G_InitUnitStock(edict_t *shop) {
     }
 }
 
-static void G_UpdateUnitStockEntry(edict_t *shop, uint32_t index) {
-    stock_t *wares = G_GetStock(shop);
-    UnitBalance_t const *unit;
-
-    if (!shop || index >= wares->unit_count) return;
-    unit = G_UnitBalance(wares->units[index].id);
-    if (unit && unit->id == wares->units[index].id)
-        G_UpdateStockEntry(&wares->units[index], unit->stockRegen);
+static void G_UpdateUnitEntry(shopStockItem_t *entry) {
+    UnitBalance_t const *unit = entry ? G_UnitBalance(entry->id) : NULL;
+    if (unit && unit->id == entry->id) G_UpdateStockEntry(entry, unit->stockRegen);
 }
 
-static int32_t G_FindShopUnitStock(edict_t *shop, uint32_t unit_id) {
+static void G_StartUnitEntryRestock(shopStockItem_t *entry) {
+    UnitBalance_t const *unit = entry ? G_UnitBalance(entry->id) : NULL;
+    if (unit && unit->id == entry->id) G_StartStockRestock(entry, unit->stockRegen);
+}
+
+static shopStockItem_t *G_FindUnitToSell(edict_t *shop, uint32_t unit_id) {
     stock_t *wares;
+    shopStockItem_t *added, *own;
+    if (!shop) return NULL;
     G_InitUnitStock(shop);
     wares = G_GetStock(shop); /* Initialization attaches the record for a shop without stock. */
-    FOR_LOOP(i, shop ? wares->unit_count : 0) {
-        if (wares->units[i].id != unit_id) continue;
-        G_UpdateUnitStockEntry(shop, i);
-        return (int32_t)i;
-    }
-    return -1;
-}
-
-static void G_StartUnitRestock(edict_t *shop, uint32_t index) {
-    stock_t *wares = G_GetStock(shop);
-    UnitBalance_t const *unit;
-
-    if (!shop || index >= wares->unit_count) return;
-    unit = G_UnitBalance(wares->units[index].id);
-    if (unit && unit->id == wares->units[index].id)
-        G_StartStockRestock(&wares->units[index], unit->stockRegen);
+    added = G_FindStockEntryIn(wares->added_units, wares->added_unit_count, unit_id);
+    own = G_FindStockEntryIn(wares->units, wares->unit_count, unit_id);
+    if (added) G_UpdateUnitEntry(added);
+    if (own) G_UpdateUnitEntry(own);
+    if (added && added->current > 0) return added;
+    if (own && own->current > 0) return own;
+    return added ? added : own;
 }
 
 static bool G_ShopStockDeadlineReached(shopStockItem_t const *entries, uint32_t count,
@@ -960,7 +982,8 @@ static bool G_ShopAdvanceRestock(edict_t *shop, uint32_t now) {
     if (G_IsItemShop(shop)) {
         G_InitItemStock(shop);
         wares = G_GetStock(shop);
-        if (wares && G_ShopStockDeadlineReached(wares->items, wares->item_count, now)) {
+        if (wares && (G_ShopStockDeadlineReached(wares->items, wares->item_count, now) ||
+                      G_ShopStockDeadlineReached(wares->added_items, wares->added_item_count, now))) {
             G_UpdateShopItemStock(shop);
             changed = true;
         }
@@ -968,8 +991,10 @@ static bool G_ShopAdvanceRestock(edict_t *shop, uint32_t now) {
     if (G_IsUnitShop(shop)) {
         G_InitUnitStock(shop);
         wares = G_GetStock(shop);
-        if (wares && G_ShopStockDeadlineReached(wares->units, wares->unit_count, now)) {
-            FOR_LOOP(i, wares->unit_count) G_UpdateUnitStockEntry(shop, i);
+        if (wares && (G_ShopStockDeadlineReached(wares->units, wares->unit_count, now) ||
+                      G_ShopStockDeadlineReached(wares->added_units, wares->added_unit_count, now))) {
+            FOR_LOOP(i, wares->unit_count) G_UpdateUnitEntry(&wares->units[i]);
+            FOR_LOOP(i, wares->added_unit_count) G_UpdateUnitEntry(&wares->added_units[i]);
             changed = true;
         }
     }
@@ -1007,20 +1032,11 @@ void G_UpdateSelectedShopStock(gameClient_t *client) {
     }
 }
 
-static int32_t G_FindUnitStockEntry(edict_t *shop, uint32_t unit_id) {
-    stock_t *wares = G_GetStock(shop);
-    if (!shop) return -1;
-    FOR_LOOP(i, wares->unit_count)
-        if (wares->units[i].id == unit_id) return (int32_t)i;
-    return -1;
-}
-
 /* Warcraft's stock natives override the current/max stock immediately; the
  * unit type's authored stockRegen continues to own later replenishment. */
 bool G_AddUnitStock(edict_t *shop, uint32_t unit_id, int32_t current, int32_t maximum) {
     UnitBalance_t const *unit;
-    int32_t index;
-    uint32_t limit;
+    shopStockItem_t *entry;
 
     if (!shop || !shop->inuse || !G_ActorHasSkill(shop, "Asud")) return false;
     unit = G_UnitBalance(unit_id);
@@ -1028,36 +1044,21 @@ bool G_AddUnitStock(edict_t *shop, uint32_t unit_id, int32_t current, int32_t ma
 
     G_InitUnitStock(shop);
     stock_t *wares = G_GetStock(shop); /* Initialization attaches the record for a shop without stock. */
-    index = G_FindUnitStockEntry(shop, unit_id);
-    if (index < 0) {
-        limit = MIN(wares->unit_slots, (uint32_t)MAX_SHOP_STOCK);
-        if (wares->unit_count >= limit) return false;
-        index = (int32_t)wares->unit_count++;
-    }
-
-    wares->units[index] = (shopStockItem_t){
-        .id = unit_id,
-        .current = MIN(MAX(0, current), MAX(0, maximum)),
-        .maximum = MAX(0, maximum),
-    };
-    G_StartUnitRestock(shop, (uint32_t)index);
+    entry = G_AddDynamicStockEntry(wares->added_units, &wares->added_unit_count, wares->unit_slots,
+                                   unit_id, current, maximum);
+    if (!entry) return false;
+    G_StartUnitEntryRestock(entry);
+    G_InvalidateUnitCommands(shop);
     return true;
 }
 
 void G_RemoveUnitStock(edict_t *shop, uint32_t unit_id) {
-    int32_t index;
-
     if (!shop || !shop->inuse || !G_ActorHasSkill(shop, "Asud")) return;
     G_InitUnitStock(shop);
     stock_t *wares = G_GetStock(shop); /* Initialization attaches the record for a shop without stock. */
-    index = G_FindUnitStockEntry(shop, unit_id);
-    if (index < 0) return;
-    if ((uint32_t)index + 1u < wares->unit_count)
-        memmove(&wares->units[index], &wares->units[index + 1],
-                (wares->unit_count - (uint32_t)index - 1u) * sizeof(wares->units[0]));
-    wares->unit_count--;
-    memset(&wares->units[wares->unit_count], 0, sizeof(wares->units[0]));
-    G_InvalidateUnitCommands(shop);
+    /* Fix (#3498): RemoveUnitFromStock removes only script-added Asud wares; own Sellunits stay and restock. */
+    if (G_RemoveDynamicStockEntry(wares->added_units, &wares->added_unit_count, unit_id))
+        G_InvalidateUnitCommands(shop);
 }
 
 void G_AddUnitStockAll(uint32_t unit_id, int32_t current, int32_t maximum) {
@@ -1071,21 +1072,29 @@ void G_RemoveUnitStockAll(uint32_t unit_id) {
 }
 
 bool G_ShopSellsItem(edict_t *shop, uint32_t item_id) {
-    return G_IsItemShop(shop) && G_FindShopItemStock(shop, item_id) >= 0;
+    return G_IsItemShop(shop) && G_FindItemToSell(shop, item_id) != NULL;
 }
 
 bool G_ShopSellsUnit(edict_t *shop, uint32_t unit_id) {
-    return G_IsUnitShop(shop) && G_FindShopUnitStock(shop, unit_id) >= 0;
+    return G_IsUnitShop(shop) && G_FindUnitToSell(shop, unit_id) != NULL;
 }
 
-bool G_ShopStockEntry(edict_t *shop, uint32_t id, bool item, shopStockItem_t *out) {
-    int32_t const index = item ? (G_IsItemShop(shop) ? G_FindShopItemStock(shop, id) : -1)
-                               : (G_IsUnitShop(shop) ? G_FindShopUnitStock(shop, id) : -1);
-    stock_t const *wares;
+bool G_ShopStockEntry(edict_t *shop, uint32_t id, bool item, bool added, shopStockItem_t *out) {
+    stock_t *wares;
+    shopStockItem_t *entry;
 
-    if (index < 0) return false;
+    if (!shop || !(item ? G_IsItemShop(shop) : G_IsUnitShop(shop))) return false;
+    if (item) G_InitItemStock(shop);
+    else G_InitUnitStock(shop);
     wares = G_GetStock(shop);
-    if (out) *out = item ? wares->items[index] : wares->units[index];
+    if (item) entry = G_FindStockEntryIn(added ? wares->added_items : wares->items,
+                                         added ? wares->added_item_count : wares->item_count, id);
+    else entry = G_FindStockEntryIn(added ? wares->added_units : wares->units,
+                                    added ? wares->added_unit_count : wares->unit_count, id);
+    if (!entry) return false;
+    if (item) G_UpdateItemEntry(entry);
+    else G_UpdateUnitEntry(entry);
+    if (out) *out = *entry;
     return true;
 }
 
@@ -1094,11 +1103,16 @@ bool G_ShopStockEntry(edict_t *shop, uint32_t id, bool item, shopStockItem_t *ou
 bool G_ShopSell(edict_t *clent, edict_t *shop, uint32_t id) {
     bool sold;
     if (!clent) return false;
-    if (G_ShopSellsItem(shop, id)) return G_ShopPurchaseItem(clent, shop, id);
+    /* Fix (#3498): item sales also run SELL_ITEM triggers before the order native returns (stock-own-wares.j:
+     * Blizzard.j's RemovePurchasedItem cleared the added ware before the next immediate order in the same frame). */
+    if (G_ShopSellsItem(shop, id)) {
+        sold = G_ShopPurchaseItem(clent, shop, id);
+        if (sold) G_RunEventsNow();
+        return sold;
+    }
     /* Fix (#1774): a unit sale's SELL triggers run before the order native returns. 1.29.2's SELL trigger row came
      * before the row logging IssueNeutralImmediateOrderById's result in all four Tavern and camp sales (probe
-     * tavern-hire-view.j); the engine queued them, so a script read the sold unit before its trigger moved it.
-     * TODO: an item sale's SELL_ITEM triggers keep the frame's pass; their order is not measured. */
+     * tavern-hire-view.j); the engine queued them, so a script read the sold unit before its trigger moved it. */
     sold = G_ShopSellsUnit(shop, id) && G_ShopPurchaseUnit(clent, shop, id);
     if (sold) G_RunEventsNow();
     return sold;
@@ -1155,6 +1169,35 @@ static void G_ShopWareButton(gameCommandButton_t *button, shopSubgroupStock_t co
     if (!has_patron) button->disabled = 1;
 }
 
+static void G_AppendShopItemButtons(gameClient_t *client, edict_t *shop, edict_t *patron,
+                                    shopStockItem_t const *entries, uint32_t entry_count, bool added,
+                                    gameCommandButton_t *buttons, uint8_t max_buttons, uint8_t *count) {
+    FOR_LOOP(i, entry_count) {
+        char code[5] = {0};
+        char lacks[256];
+        gameCommandButton_t *button;
+        shopSubgroupStock_t group;
+
+        if (*count >= max_buttons) break;
+        memcpy(code, &entries[i].id, 4);
+        button = &buttons[*count];
+        if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
+        group = G_ShopSubgroupStock(client, shop, entries[i].id, true, added);
+        (*count)++;
+        /* 1.29.2 gives a locked item its requirements in place of the price, and neither a count nor a sweep (#2941). */
+        if (!G_ShopItemUnlocked(client, shop, entries[i].id, lacks, sizeof(lacks))) {
+            button->disabled = 1;
+            G_ListRequirements(button, lacks);
+            continue;
+        }
+        if (entries[i].maximum > 0) {
+            button->stock_count = 1;
+            button->number = (uint32_t)MAX(0, group.max_stock);
+        }
+        G_ShopWareButton(button, &group, group.has_patron || patron);
+    }
+}
+
 /* Builds merchandise for each view. The order handler owns affordability and inventory refusals. */
 uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
     gameClient_t *client = params ? params->client : NULL;
@@ -1164,41 +1207,58 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
     uint8_t max_buttons = params ? params->max_buttons : 0;
     edict_t *patron;
     uint8_t count = 0;
-    uint32_t stock_count;
 
     if (!client || !buttons || !max_buttons || !G_IsItemShop(shop) || !G_ShopShowsMerchandise(client, shop)) return 0;
     memset(buttons, 0, sizeof(*buttons) * max_buttons);
     patron = G_FindShopPatron(client, shop);
-    stock_count = G_UpdateShopItemStock(shop);
+    G_UpdateShopItemStock(shop);
     wares = G_GetStock(shop); /* The restock pass attaches the record for a shop without stock. */
-
-    FOR_LOOP(i, stock_count) {
-        char code[5] = {0};
-        char lacks[256];
-        gameCommandButton_t *button;
-        shopSubgroupStock_t group;
-
-        if (count >= max_buttons) break;
-        memcpy(code, &wares->items[i].id, 4);
-        button = &buttons[count];
-        if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
-        group = G_ShopSubgroupStock(client, shop, wares->items[i].id, true);
-        count++;
-        /* 1.29.2 gives a locked item its requirements in place of the price, and neither a count nor a sweep (#2941). */
-        if (!G_ShopItemUnlocked(client, shop, wares->items[i].id, lacks, sizeof(lacks))) {
-            button->disabled = 1;
-            G_ListRequirements(button, lacks);
-            continue;
-        }
-        if (wares->items[i].maximum > 0) {
-            button->stock_count = 1;
-            button->number = (uint32_t)MAX(0, group.max_stock);
-        }
-        G_ShopWareButton(button, &group, group.has_patron || patron);
-    }
+    /* Own wares first, then script-added wares (1.29.2 stock-card.j: duplicate added wares get their own button). */
+    G_AppendShopItemButtons(client, shop, patron, wares->items, wares->item_count, false, buttons, max_buttons, &count);
+    G_AppendShopItemButtons(client, shop, patron, wares->added_items, wares->added_item_count, true, buttons, max_buttons, &count);
     return count;
 }
 
+static void G_AppendShopUnitButtons(gameClient_t *client, edict_t *shop, edict_t *patron,
+                                    shopStockItem_t *entries, uint32_t entry_count, bool added,
+                                    gameCommandButton_t *buttons, uint8_t max_buttons, uint8_t *count) {
+    FOR_LOOP(i, entry_count) {
+        char code[5] = {0};
+        char requirement_reason[128] = {0};
+        gameCommandButton_t *button;
+        UnitBalance_t const *unit;
+        shopSubgroupStock_t group;
+        bool has_patron;
+
+        if (*count >= max_buttons) break;
+        G_UpdateUnitEntry(&entries[i]);
+        memcpy(code, &entries[i].id, 4);
+        button = &buttons[*count];
+        if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
+        unit = G_UnitBalance(entries[i].id);
+        group = G_ShopSubgroupStock(client, shop, entries[i].id, false, added);
+        if (entries[i].maximum > 0) {
+            button->stock_count = 1;
+            button->number = (uint32_t)MAX(0, group.max_stock);
+        }
+
+        /* Fix (#2812): sold unit buttons previously called G_DisableShopButton for low gold/lumber/food
+         * and finite 0-stock, clearing onclick/hotkey and hiding retail refusal messages. Retail 1.29.2
+         * disables only missing patrons (localized Nearby Patron) and unmet Hero requirements; finite
+         * 0-stock renders grayed via stock_count && !number while staying clickable, and the purchase
+         * handler owns resource/food/stock refusals (matching G_GetShopItemButtons). A locked Tavern Hero lists its
+         * requirements in place of the price and, unlike a locked item, keeps its count and sweep (#2941). */
+        (*count)++;
+        has_patron = group.has_patron || patron;
+        if (has_patron && G_UnitBalanceIsHero(entries[i].id, unit) &&
+            !G_HeroRecruitmentAllowed(client, entries[i].id, requirement_reason, sizeof(requirement_reason))) {
+            if (group.max_stock <= 0) G_ShopRestockSweep(button, &group);
+            G_DisableCommandButton(button, client, requirement_reason);
+            continue;
+        }
+        G_ShopWareButton(button, &group, has_patron);
+    }
+}
 
 uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
     gameClient_t *client = params ? params->client : NULL;
@@ -1214,43 +1274,8 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
     G_InitUnitStock(shop);
     wares = G_GetStock(shop); /* Initialization attaches the record for a shop without stock. */
     patron = G_FindUnitShopPatron(client, shop);
-
-    FOR_LOOP(i, wares->unit_count) {
-        char code[5] = {0};
-        char requirement_reason[128] = {0};
-        gameCommandButton_t *button;
-        UnitBalance_t const *unit;
-        shopSubgroupStock_t group;
-        bool has_patron;
-
-        if (count >= max_buttons) break;
-        G_UpdateUnitStockEntry(shop, i);
-        memcpy(code, &wares->units[i].id, 4);
-        button = &buttons[count];
-        if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
-        unit = G_UnitBalance(wares->units[i].id);
-        group = G_ShopSubgroupStock(client, shop, wares->units[i].id, false);
-        if (wares->units[i].maximum > 0) {
-            button->stock_count = 1;
-            button->number = (uint32_t)MAX(0, group.max_stock);
-        }
-
-        /* Fix (#2812): sold unit buttons previously called G_DisableShopButton for low gold/lumber/food
-         * and finite 0-stock, clearing onclick/hotkey and hiding retail refusal messages. Retail 1.29.2
-         * disables only missing patrons (localized Nearby Patron) and unmet Hero requirements; finite
-         * 0-stock renders grayed via stock_count && !number while staying clickable, and the purchase
-         * handler owns resource/food/stock refusals (matching G_GetShopItemButtons). A locked Tavern Hero lists its
-         * requirements in place of the price and, unlike a locked item, keeps its count and sweep (#2941). */
-        count++;
-        has_patron = group.has_patron || patron;
-        if (has_patron && G_UnitBalanceIsHero(wares->units[i].id, unit) &&
-            !G_HeroRecruitmentAllowed(client, wares->units[i].id, requirement_reason, sizeof(requirement_reason))) {
-            if (group.max_stock <= 0) G_ShopRestockSweep(button, &group);
-            G_DisableCommandButton(button, client, requirement_reason);
-            continue;
-        }
-        G_ShopWareButton(button, &group, has_patron);
-    }
+    G_AppendShopUnitButtons(client, shop, patron, wares->units, wares->unit_count, false, buttons, max_buttons, &count);
+    G_AppendShopUnitButtons(client, shop, patron, wares->added_units, wares->added_unit_count, true, buttons, max_buttons, &count);
     return count;
 }
 
@@ -1318,11 +1343,10 @@ static void shop_publish_sale(edict_t *shop, EVENTTYPE type, edict_t *patron, ed
 /* `patron` is the buyer, NULL for the unit the shop itself picks out. A computer's Hero is given by the shop's look round,
  * which also opens a new shop: one that stood at an Arcane Vault from the start bought at 2.003 s (ai-item-rules.j). */
 static bool shop_sell_item(edict_t *clent, edict_t *shop, edict_t *patron, uint32_t item_id, bool report_errors) {
-    stock_t *wares;
     gameClient_t *client = clent ? clent->client : NULL;
     edict_t *item_ent;
     ItemData_t const *item;
-    int32_t stock_index;
+    shopStockItem_t *entry;
     uint32_t gold;
     uint32_t lumber;
 
@@ -1333,9 +1357,8 @@ static bool shop_sell_item(edict_t *clent, edict_t *shop, edict_t *patron, uint3
             G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
         return false;
     }
-    stock_index = G_FindShopItemStock(shop, item_id);
-    if (stock_index < 0) return false;
-    wares = G_GetStock(shop); /* The lookup initializes and attaches the stock record. */
+    entry = G_FindItemToSell(shop, item_id);
+    if (!entry) return false;
     if (!patron) patron = G_FindShopPatron(client, shop);
     if (!patron) {
         if (report_errors) G_ShowCommandErrorText(clent, "No eligible purchaser is nearby.");
@@ -1344,7 +1367,7 @@ static bool shop_sell_item(edict_t *clent, edict_t *shop, edict_t *patron, uint3
     item = G_ItemData(item_id);
     if (!item || !item->file) return false;
     if (!G_ShopItemUnlocked(client, shop, item_id, NULL, 0)) return false; /* its button is disabled; 1.29.2 says nothing */
-    if (wares->items[stock_index].current <= 0) {
+    if (entry->current <= 0) {
         if (report_errors) G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
         return false;
     }
@@ -1374,8 +1397,8 @@ static bool shop_sell_item(edict_t *clent, edict_t *shop, edict_t *patron, uint3
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold;
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber;
     G_RefreshResourceBar(clent);
-    wares->items[stock_index].current--;
-    G_StartItemRestock(shop, (uint32_t)stock_index);
+    entry->current--;
+    G_StartItemEntryRestock(entry);
     G_InvalidateCommands(client);
     shop_publish_sale(shop, EVENT_UNIT_SELL_ITEM, patron, item_ent);
     shop_publish_sale(shop, EVENT_PLAYER_UNIT_SELL_ITEM, patron, item_ent);
@@ -1397,14 +1420,13 @@ bool G_ShopServes(edict_t const *shop, edict_t const *unit) {
 }
 
 bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint32_t flags) {
-    stock_t *wares;
     gameClient_t *client = clent ? clent->client : NULL;
     bool const report_errors = (flags & SHOP_BUY_REPORT_ERRORS) != 0;
     edict_t *patron;
     edict_t *unit_ent;
     UnitBalance_t const *unit;
     UnitUI_t const *ui;
-    int32_t stock_index;
+    shopStockItem_t *entry;
     uint32_t gold;
     uint32_t lumber;
     bool token;
@@ -1413,9 +1435,8 @@ bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint3
 
     if (!G_CanUseUnitShop(client, shop)) return false;
     if (shop->s.player == PLAYER_NEUTRAL_PASSIVE && G_ShopIsOpening(shop)) return false;
-    stock_index = G_FindShopUnitStock(shop, unit_id);
-    if (stock_index < 0) return false;
-    wares = G_GetStock(shop); /* The lookup initializes and attaches the stock record. */
+    entry = G_FindUnitToSell(shop, unit_id);
+    if (!entry) return false;
     patron = G_FindUnitShopPatron(client, shop);
     if (!patron) {
         if (report_errors) G_ShowCommandErrorText(clent, "No eligible purchaser is nearby.");
@@ -1432,7 +1453,7 @@ bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint3
             return false;
         }
     }
-    if (wares->units[stock_index].current <= 0) {
+    if (entry->current <= 0) {
         if (report_errors) G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
         return false;
     }
@@ -1483,8 +1504,8 @@ bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint3
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber;
     client->ps.stats[PLAYERSTATE_RESOURCE_HERO_TOKENS] -= token;
     G_RefreshResourceBar(clent);
-    wares->units[stock_index].current--;
-    G_StartUnitRestock(shop, (uint32_t)stock_index);
+    entry->current--;
+    G_StartUnitEntryRestock(entry);
     if (!G_UnitBalanceIsHero(unit_id, unit))
         G_PlayerScoreMercenaryHired(client);
     G_InvalidateCommands(client);

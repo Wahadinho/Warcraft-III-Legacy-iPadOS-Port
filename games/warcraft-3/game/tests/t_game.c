@@ -6179,6 +6179,14 @@ TEST(wc3_save, neutral_shop_stock_round_trips_in_roc_and_tft_map_state) {
             .delay_start = 5000,
             .delay_end = 65000,
         };
+        G_GetStock(shop)->added_item_count = 1;
+        G_GetStock(shop)->added_items[0] = (shopStockItem_t){
+            .id = MAKEFOURCC('r','a','t','f'),
+            .current = 2,
+            .maximum = 4,
+            .delay_start = 6000,
+            .delay_end = 12000,
+        };
         G_GetStock(shop)->units_initialized = true;
         G_GetStock(shop)->unit_count = 1;
         G_GetStock(shop)->units[0] = (shopStockItem_t){
@@ -6187,6 +6195,14 @@ TEST(wc3_save, neutral_shop_stock_round_trips_in_roc_and_tft_map_state) {
             .maximum = 2,
             .delay_start = 9000,
             .delay_end = 14000,
+        };
+        G_GetStock(shop)->added_unit_count = 1;
+        G_GetStock(shop)->added_units[0] = (shopStockItem_t){
+            .id = MAKEFOURCC('h','f','o','o'),
+            .current = 1,
+            .maximum = 3,
+            .delay_start = 7000,
+            .delay_end = 11000,
         };
 
         items_desc = find_save_field("stock->items");
@@ -6218,6 +6234,14 @@ TEST(wc3_save, neutral_shop_stock_round_trips_in_roc_and_tft_map_state) {
         T_EQ(G_GetStock(shop)->items[0].current, 1);
         T_EQ(G_GetStock(shop)->items[0].maximum, 3);
         T_EQ(G_GetStock(shop)->items[0].delay_start, 5000);
+        T_EQ(G_GetStock(shop)->added_item_count, 1);
+        T_EQ(G_GetStock(shop)->added_items[0].id, MAKEFOURCC('r','a','t','f'));
+        T_EQ(G_GetStock(shop)->added_items[0].current, 2);
+        T_EQ(G_GetStock(shop)->added_items[0].maximum, 4);
+        T_EQ(G_GetStock(shop)->added_unit_count, 1);
+        T_EQ(G_GetStock(shop)->added_units[0].id, MAKEFOURCC('h','f','o','o'));
+        T_EQ(G_GetStock(shop)->added_units[0].current, 1);
+        T_EQ(G_GetStock(shop)->added_units[0].maximum, 3);
         T_EQ(G_GetStock(shop)->items[0].delay_end, 65000);
         T_ASSERT(G_GetStock(shop)->units_initialized);
         T_EQ(G_GetStock(shop)->unit_count, 1);

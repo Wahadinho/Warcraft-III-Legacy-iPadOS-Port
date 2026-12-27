@@ -103,9 +103,28 @@ Replenish Interval), `isst` (Stock Start Delay), price/model and other registere
 before merchant stock is initialized. Original-item edits are the inheritance source for custom item IDs.
 
 Stock updates are lazy: command-card queries and purchase attempts advance expired timers. No per-frame shop thinker is needed. The
-stock fields are inline numeric `edict_t` state and are represented by `stock_fields` in `g_save.c`; save format 29 preserves item and
-unit counts, each entry's effective maximum, plus absolute restock deadlines, while `level.stock` preserves the global item/unit slot
-defaults. No `F_EDICT` pointer fixups are required.
+stock fields are stored in the `stock_t` component and represented by `stock_fields` in `g_save.c`, preserving both own
+and script-added item/unit arrays, each entry's effective maximum, and absolute restock deadlines, while `level.stock`
+preserves the global item/unit slot defaults. No `F_EDICT` pointer fixups are required.
+
+### Authored merchandise vs. script-added stock (Measured in 1.29.2, #3498)
+
+Measured on 2026-12-26 in 1.29.2 (`stock-own-wares.j` and `stock-card.j`):
+
+- **Separate lists.** A shop's authored `Sellitems`/`Makeitems` and `Sellunits` live apart from the dynamic wares added
+  by `AddItemToStock`/`AddUnitToStock` (`Asid`/`Asud`). `RemoveItemFromStock` and `RemoveUnitFromStock` only remove
+  dynamic entries, so `Blizzard.j`'s `RemovePurchasedItem` (triggered on every Neutral Passive item sale) leaves own
+  wares in place at `0` to restock normally (fixing Rexxar's campaign shops, Blizzard TD, and custom maps).
+- **Slot budget and FIFO eviction.** `SetItemTypeSlots`/`SetUnitTypeSlots` bound only the dynamic list, never own wares.
+  Adding a new dynamic ware when the dynamic list is full evicts its oldest entry (index 0) and appends the new one.
+- **Duplicate wares and command card.** Adding a ware the shop already sells adds a separate dynamic entry and a second
+  button on the command card with its own stock count (own wares first, then dynamic wares). A purchase draws from the
+  dynamic entry while it has stock and falls back to the own entry when dynamic stock is empty or removed.
+- **Synchronous `SELL_ITEM` triggers.** `IssueNeutralImmediateOrderById` runs `EVENT_PLAYER_UNIT_SELL_ITEM` /
+  `EVENT_UNIT_SELL_ITEM` triggers before returning, matching `EVENT_PLAYER_UNIT_SELL`.
+
+Regressions: `wc3_shops_and_crates.own_sellitems_survive_remove_and_added_wares_stay_separate`,
+`wc3_shops_and_crates.own_sellunits_survive_remove_and_added_units_stay_separate`.
 
 ## Patron Selection
 

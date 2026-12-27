@@ -54,14 +54,14 @@ enum {
 };
 
 bool G_ShopItemUnlocked(gameClient_t *buyer, edict_t const *shop, uint32_t item_id, string_t lines, uint32_t lines_size);
-bool G_ShopStockEntry(edict_t *shop, uint32_t id, bool item, shopStockItem_t *out);
+bool G_ShopStockEntry(edict_t *shop, uint32_t id, bool item, bool added, shopStockItem_t *out);
 bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool report_errors);
 bool G_ShopPurchaseItemFor(edict_t *clent, edict_t *shop, edict_t *hero, uint32_t item_id);
 bool G_ShopPatronInRange(edict_t const *shop, edict_t const *unit);
 bool G_ShopServes(edict_t const *shop, edict_t const *unit);
 bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint32_t flags);
 uint32_t G_ShopSelectedSubgroup(gameClient_t *client, edict_t *main, edict_t **out, uint32_t max_out);
-shopSubgroupStock_t G_ShopSubgroupStock(gameClient_t *client, edict_t *shop, uint32_t id, bool item);
+shopSubgroupStock_t G_ShopSubgroupStock(gameClient_t *client, edict_t *shop, uint32_t id, bool item, bool added);
 bool G_ShopButtonCommand(edict_t *clent, edict_t *producer, cstring_t classname);
 
 #define SHOP_OPEN_DELAY 2000 // ms; 1.29.2's Goblin Merchant sold nothing until after 2 s from its creation, on Lost Temple and when made at 10 s (shop-restock.j, #1767); G_ShopPurchaseItem

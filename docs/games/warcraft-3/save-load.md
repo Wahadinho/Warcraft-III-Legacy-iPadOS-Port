@@ -256,6 +256,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 357 (browser 217) keeps a shop's script-added stock (`stock_t.added_items`, `stock_t.added_units`) separate from
+its own `Sellitems`/`Makeitems`/`Sellunits` (`units/g_stock.c`, #3498), and drops the unused `destructable_t.loot_processed`
+flag (#3497). Regressions: `wc3_save.round_trip_shop_stock_and_slots`,
+`wc3_shops_and_crates.own_sellitems_survive_remove_and_added_wares_stay_separate`.
+
 Version 356 (browser 216) writes a record of 64 bytes and more without its zeros (`session/save_bytes.c`, #2968), which
 makes a save [six to eight times smaller](automatic-saves.md#what-a-save-costs). The header stays raw at the start of the
 file, so `G_SaveIsForeign` can tell another version's save from a damaged one. The game's clock for

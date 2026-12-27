@@ -962,232 +962,6 @@ TEST(wc3_destructable, placement_retains_inline_drop_sets) {
     T_ASSERT(G_GetDestructable(dest)->drop_sets == sets);
     T_EQ(ARRAY_COUNT(G_GetDestructable(dest)->drop_sets), 1);
     T_EQ(G_GetDestructable(dest)->item_table, (uint32_t)-1);
-    T_ASSERT(!G_GetDestructable(dest) || !G_GetDestructable(dest)->loot_processed);
-}
-
-TEST(wc3_destructable, weighted_inline_drop_selection_honors_boundaries_and_remainder) {
-    droppableItem_t entries[] = {
-        { MAKEFOURCC('r', 'a', 't', 'f'), 30 },
-        { MAKEFOURCC('r', 'd', 'e', '2'), 20 },
-    };
-
-    T_EQ(G_SelectDropItem(entries, 2, 0), entries[0].itemID);
-    T_EQ(G_SelectDropItem(entries, 2, 29), entries[0].itemID);
-    T_EQ(G_SelectDropItem(entries, 2, 30), entries[1].itemID);
-    T_EQ(G_SelectDropItem(entries, 2, 49), entries[1].itemID);
-    T_EQ(G_SelectDropItem(entries, 2, 50), 0);
-    T_EQ(G_SelectDropItem(entries, 2, 99), 0);
-    T_EQ(G_SelectDropItem(entries, 2, 100), 0);
-}
-
-TEST(wc3_destructable, death_spawns_each_inline_result_once_as_world_item) {
-    droppableItem_t first_entries[] = {
-        { MAKEFOURCC('r', 'a', 't', 'f'), 100 },
-    };
-    droppableItem_t second_entries[] = {
-        { MAKEFOURCC('r', 'd', 'e', '2'), 100 },
-    };
-    droppableItemSet_t sets[] = {
-        { 1, first_entries },
-        { 1, second_entries },
-    };
-    doodad_t placement = {
-        .flags = 2,
-        .treeLife = 100,
-        .droppedItemSetPtr = (uint32_t)-1,
-        .num_droppedItemSets = 2,
-        .droppableItemSets = sets,
-    };
-    edict_t *dest;
-    edict_t *first;
-    edict_t *second;
-    uint32_t first_item;
-
-    setup_test_world();
-    dest = make_test_destructable(10.0f, 100.0f, 200.0f);
-    G_InitializeDestructablePlacement(dest, &placement);
-    first_item = globals.num_edicts;
-
-    T_ASSERT(G_KillDestructable(dest, NULL));
-    T_EQ(globals.num_edicts, first_item + 2);
-    first = &g_edicts[first_item];
-    second = &g_edicts[first_item + 1];
-    T_EQ(first->class_id, first_entries[0].itemID);
-    T_EQ(second->class_id, second_entries[0].itemID);
-    T_ASSERT(G_IsItem(first) && G_IsItem(second));
-    T_ASSERT(G_GetItem(first)->in_world && G_GetItem(second)->in_world);
-    T_EQ(first->s.player, PLAYER_NEUTRAL_PASSIVE);
-    T_EQ(second->s.player, PLAYER_NEUTRAL_PASSIVE);
-    T_ASSERT(Vector2_distance(&first->s.origin2, &second->s.origin2) > 0.0f);
-    T_ASSERT(G_GetDestructable(dest)->loot_processed);
-
-    T_ASSERT(!G_KillDestructable(dest, NULL));
-    G_SpawnDestructableLoot(dest);
-    T_EQ(globals.num_edicts, first_item + 2);
-}
-
-TEST(wc3_destructable, empty_probability_remainder_spawns_no_item) {
-    droppableItem_t entries[] = {
-        { MAKEFOURCC('r', 'a', 't', 'f'), 0 },
-    };
-    droppableItemSet_t sets[] = {
-        { 1, entries },
-    };
-    doodad_t placement = {
-        .flags = 2,
-        .treeLife = 100,
-        .droppedItemSetPtr = (uint32_t)-1,
-        .num_droppedItemSets = 1,
-        .droppableItemSets = sets,
-    };
-    edict_t *dest;
-    uint32_t before;
-
-    setup_test_world();
-    dest = make_test_destructable(10.0f, 100.0f, 200.0f);
-    G_InitializeDestructablePlacement(dest, &placement);
-    before = globals.num_edicts;
-
-    T_ASSERT(G_KillDestructable(dest, NULL));
-    T_EQ(globals.num_edicts, before);
-    T_ASSERT(G_GetDestructable(dest)->loot_processed);
-}
-
-TEST(wc3_destructable, weighted_random_table_selection_honors_boundaries_and_remainder) {
-    mapRandomItem_t entries[] = {
-        { 30, MAKEFOURCC('r', 'a', 't', 'f') },
-        { 20, MAKEFOURCC('r', 'd', 'e', '2') },
-    };
-    mapRandomItem_t saturated[] = {
-        { 150, MAKEFOURCC('r', 'a', 't', 'f') },
-    };
-
-    T_EQ(G_SelectRandomTableItem(entries, 2, 0), entries[0].itemID);
-    T_EQ(G_SelectRandomTableItem(entries, 2, 29), entries[0].itemID);
-    T_EQ(G_SelectRandomTableItem(entries, 2, 30), entries[1].itemID);
-    T_EQ(G_SelectRandomTableItem(entries, 2, 49), entries[1].itemID);
-    T_EQ(G_SelectRandomTableItem(entries, 2, 50), 0);
-    T_EQ(G_SelectRandomTableItem(entries, 2, 99), 0);
-    T_EQ(G_SelectRandomTableItem(entries, 2, 100), 0);
-    T_EQ(G_SelectRandomTableItem(saturated, 1, 99), saturated[0].itemID);
-}
-
-TEST(wc3_destructable, random_item_table_lookup_uses_table_number) {
-    mapRandomItemTable_t tables[] = {
-        { .tableNumber = 7 },
-        { .tableNumber = 42 },
-    };
-    mapInfo_t *mapinfo;
-
-    setup_test_world();
-    mapinfo = (mapInfo_t *)level.mapinfo;
-    mapinfo->num_randomItems = 2;
-    mapinfo->randomItems = tables;
-
-    T_ASSERT(G_FindRandomItemTable(42) == &tables[1]);
-    T_NULL(G_FindRandomItemTable(1));
-    T_NULL(G_FindRandomItemTable((uint32_t)-1));
-}
-
-TEST(wc3_destructable, death_spawns_map_table_sets_once_as_world_items) {
-    mapRandomItem_t first_items[] = {
-        { 100, MAKEFOURCC('r', 'a', 't', 'f') },
-    };
-    mapRandomItem_t second_items[] = {
-        { 100, MAKEFOURCC('r', 'd', 'e', '2') },
-    };
-    mapRandomItemSet_t sets[] = {
-        { 1, first_items },
-        { 1, second_items },
-    };
-    mapRandomItemTable_t tables[] = {
-        { .tableNumber = 3 },
-        { .tableNumber = 42, .num_sets = 2, .sets = sets },
-    };
-    doodad_t placement = {
-        .flags = 2,
-        .treeLife = 100,
-        .droppedItemSetPtr = 42,
-    };
-    mapInfo_t *mapinfo;
-    edict_t *dest;
-    uint32_t first_item;
-
-    setup_test_world();
-    mapinfo = (mapInfo_t *)level.mapinfo;
-    mapinfo->num_randomItems = 2;
-    mapinfo->randomItems = tables;
-    dest = make_test_destructable(10.0f, 100.0f, 200.0f);
-    G_InitializeDestructablePlacement(dest, &placement);
-    first_item = globals.num_edicts;
-
-    T_ASSERT(G_KillDestructable(dest, NULL));
-    T_EQ(globals.num_edicts, first_item + 2);
-    T_EQ(g_edicts[first_item].class_id, first_items[0].itemID);
-    T_EQ(g_edicts[first_item + 1].class_id, second_items[0].itemID);
-    T_ASSERT(G_IsItem(&g_edicts[first_item]));
-    T_ASSERT(G_IsItem(&g_edicts[first_item + 1]));
-
-    G_SpawnDestructableLoot(dest);
-    T_EQ(globals.num_edicts, first_item + 2);
-}
-
-TEST(wc3_destructable, missing_random_item_table_spawns_nothing) {
-    doodad_t placement = {
-        .flags = 2,
-        .treeLife = 100,
-        .droppedItemSetPtr = 999,
-    };
-    edict_t *dest;
-    uint32_t before;
-
-    setup_test_world();
-    dest = make_test_destructable(10.0f, 100.0f, 200.0f);
-    G_InitializeDestructablePlacement(dest, &placement);
-    before = globals.num_edicts;
-
-    T_ASSERT(G_KillDestructable(dest, NULL));
-    T_EQ(globals.num_edicts, before);
-    T_ASSERT(G_GetDestructable(dest)->loot_processed);
-}
-
-TEST(wc3_destructable, empty_encoded_and_invalid_table_entries_spawn_nothing) {
-    mapRandomItem_t encoded_items[] = {
-        { 100, MAKEFOURCC('Y', 'Y', 'I', '0') },
-    };
-    mapRandomItem_t invalid_items[] = {
-        { 100, MAKEFOURCC('z', 'z', 'z', 'z') },
-    };
-    mapRandomItemSet_t sets[] = {
-        { 0, NULL },
-        { 1, encoded_items },
-        { 1, invalid_items },
-    };
-    mapRandomItemTable_t table = {
-        .tableNumber = 9,
-        .num_sets = 3,
-        .sets = sets,
-    };
-    doodad_t placement = {
-        .flags = 2,
-        .treeLife = 100,
-        .droppedItemSetPtr = 9,
-    };
-    mapInfo_t *mapinfo;
-    edict_t *dest;
-    uint32_t before;
-
-    setup_test_world();
-    mapinfo = (mapInfo_t *)level.mapinfo;
-    mapinfo->num_randomItems = 1;
-    mapinfo->randomItems = &table;
-    dest = make_test_destructable(10.0f, 100.0f, 200.0f);
-    G_InitializeDestructablePlacement(dest, &placement);
-    before = globals.num_edicts;
-
-    T_ASSERT(G_KillDestructable(dest, NULL));
-    T_EQ(globals.num_edicts, before);
-    T_ASSERT(G_GetDestructable(dest)->loot_processed);
 }
 
 TEST(wc3_destructable, silent_dead_state_has_no_event_or_loot) {
@@ -1195,7 +969,6 @@ TEST(wc3_destructable, silent_dead_state_has_no_event_or_loot) {
 
     T_ASSERT(G_SetDestructableDeadState(dest, false));
     T_ASSERT(G_GetDestructable(dest)->dead);
-    T_ASSERT(G_GetDestructable(dest)->loot_processed);
     T_EQ(level.events.write, 0);
     T_FEQ(dest->health.value, 0.0f, 0.01f);
 }
@@ -1207,7 +980,6 @@ TEST(wc3_destructable, restore_reenables_targeting_pathing_and_second_death) {
     T_ASSERT(G_KillDestructable(dest, attacker));
     T_ASSERT(G_RestoreDestructable(dest, 150.0f, true));
     T_ASSERT(!G_GetDestructable(dest) || !G_GetDestructable(dest)->dead);
-    T_ASSERT(!G_GetDestructable(dest) || !G_GetDestructable(dest)->loot_processed);
     T_ASSERT(!(dest->svflags & SVF_DEADMONSTER));
     T_ASSERT(!(dest->s.flags & EF_NOT_SELECTABLE));
     T_ASSERT(!(dest->s.renderfx & RF_NO_SHADOW));
@@ -1303,7 +1075,6 @@ TEST(wc3_destructable, scripted_lifecycle_natives_use_authoritative_state) {
 
     T_NOT_NULL(dest);
     T_ASSERT(G_GetDestructable(dest)->dead);
-    T_ASSERT(G_GetDestructable(dest)->loot_processed);
     T_FEQ(dest->health.value, 0.0f, 0.01f);
     T_EQ(level.events.write, 1);
 

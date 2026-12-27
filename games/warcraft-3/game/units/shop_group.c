@@ -32,8 +32,9 @@ static void G_ShopTrackSoonestCooldown(shopStockItem_t const *entry, uint32_t *d
 }
 
 /* Aggregate patron presence, maximum stock, and soonest cooldown across the focused shop subgroup.
- * Retail 1.29.2 keeps the button enabled with max(stock) even if the main shop has 0 stock or no patron. */
-shopSubgroupStock_t G_ShopSubgroupStock(gameClient_t *client, edict_t *shop, uint32_t id, bool item) {
+ * Retail 1.29.2 keeps the button enabled with max(stock) even if the main shop has 0 stock or no patron.
+ * Authored and script-added stock stay separate so duplicate wares keep independent card counts (#3498). */
+shopSubgroupStock_t G_ShopSubgroupStock(gameClient_t *client, edict_t *shop, uint32_t id, bool item, bool added) {
     edict_t *shops[WC3_SELECTION_MAX];
     uint32_t const count = G_ShopSelectedSubgroup(client, shop, shops, WC3_SELECTION_MAX);
     shopSubgroupStock_t result = { 0 };
@@ -45,7 +46,7 @@ shopSubgroupStock_t G_ShopSubgroupStock(gameClient_t *client, edict_t *shop, uin
         shopStockItem_t entry;
         edict_t *patron;
 
-        if (!G_ShopShowsMerchandise(client, peer) || !G_ShopStockEntry(peer, id, item, &entry)) continue;
+        if (!G_ShopShowsMerchandise(client, peer) || !G_ShopStockEntry(peer, id, item, added, &entry)) continue;
         if (entry.current > max_any) max_any = entry.current;
         G_ShopTrackSoonestCooldown(&entry, &any_start, &any_end);
         patron = item ? G_FindShopPatron(client, peer) : G_FindUnitShopPatron(client, peer);
@@ -64,8 +65,9 @@ static bool G_ShopReadyForResourceCheck(gameClient_t *client, edict_t *shop, uin
     shopStockItem_t entry;
     edict_t *patron = item ? G_FindShopPatron(client, shop) : G_FindUnitShopPatron(client, shop);
 
-    if (!patron || !G_ShopStockEntry(shop, id, item, &entry)) return false;
-    return entry.current > 0;
+    if (!patron) return false;
+    if (G_ShopStockEntry(shop, id, item, true, &entry) && entry.current > 0) return true;
+    return G_ShopStockEntry(shop, id, item, false, &entry) && entry.current > 0;
 }
 
 /* Handle a shop merchandise command-card click across all eligible shops in the focused subgroup.

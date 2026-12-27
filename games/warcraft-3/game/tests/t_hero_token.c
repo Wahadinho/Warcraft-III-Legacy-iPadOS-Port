@@ -173,7 +173,7 @@ TEST(wc3_hero_token, tooltip_shows_no_price_while_a_token_pays) {
 /* A Tavern hero is hired with the token as well; the next one has its price. */
 TEST(wc3_hero_token, tavern_hires_a_hero_for_the_token) {
     static UnitAbilities_t const abilities = { .abilList = "Aneu,Asud", .heroAbilList = "" };
-    UnitProfile_t profile = { .sellUnits = "H0tk" };
+    UnitProfile_t profile = { .sellUnits = "" };
     tokenFix_t f;
     edict_t *tavern, *patron;
     gameCommandButton_t buttons[4];
