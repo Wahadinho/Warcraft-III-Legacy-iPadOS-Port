@@ -2,6 +2,8 @@
 #include "t_utils.h"
 #include "../player/click_target.h"
 
+extern void ai_train_build(edict_t *ent);
+
 static UnitProfile_t const smart_rally_barracks = { .trains = "hfoo" };
 static UnitProfile_t const smart_rally_hall = { .trains = "hpea" };
 static UnitAbilities_t const smart_rally_mine = { .abilList = "Agld" };
@@ -110,6 +112,65 @@ TEST(wc3_smart_rally_widget, ordinary_neutral_mine_click_sets_a_point_and_script
     T_ASSERT(unit_issuetargetorder(hall, "setrally", mine));
     T_ASSERT(G_ApplyRallyOrder(hall, worker));
     T_ASSERT(worker->orders->resource_goal == mine);
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
+}
+
+/* A trainee as the queue holds it, one think away from standing. */
+static void smart_rally_train(edict_t *producer, edict_t *trainee) {
+    static UnitBalance_t const balance = { .buildTime = 1 };
+    producer->movetype = MOVETYPE_NONE;
+    producer->collision = 64.0f;
+    trainee->collision = 16.0f;
+    trainee->data.UnitBalance = &balance;
+    trainee->health.value = trainee->health.max_value;
+    G_SetUnitFlag(trainee, UNIT_FLAG_TRAINING, true);
+    trainee->s.renderfx |= RF_HIDDEN;
+    producer->build = trainee;
+    ai_train_build(producer);
+    T_ASSERT(!G_UnitHasFlag(trainee, UNIT_FLAG_TRAINING));
+}
+
+/* The Rally button's text: "You can rally point gold mines or trees to auto-harvest." */
+TEST(wc3_smart_rally_widget, a_worker_trained_after_a_click_on_a_mine_mines_and_a_soldier_walks_there) {
+    edict_t *clent = smart_rally_setup();
+    slkTestData_t *rows = parse_slk_string(smart_rally_abilities);
+    slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
+    edict_t *mine = smart_rally_unit(MAKEFOURCC('n','g','o','l'), PLAYER_NEUTRAL_PASSIVE, 512.0f, 128.0f);
+    edict_t *hall = smart_rally_unit(MAKEFOURCC('h','t','o','w'), 0, -320.0f, -128.0f);
+    edict_t *worker = smart_rally_unit(MAKEFOURCC('h','p','e','a'), 0, -320.0f, -128.0f);
+    edict_t *soldier = smart_rally_unit(MAKEFOURCC('h','f','o','o'), 0, -320.0f, -128.0f);
+    edict_t *late = smart_rally_unit(MAKEFOURCC('h','p','e','a'), 0, -320.0f, -128.0f);
+    edict_t *last = smart_rally_unit(MAKEFOURCC('h','p','e','a'), 0, -320.0f, -128.0f);
+    vec2_t point = { 0 };
+    mine->data.UnitAbilities = &smart_rally_mine;
+    mine->resources = 12500;
+    hall->data.UnitProfile = &smart_rally_hall;
+    worker->data.UnitAbilities = late->data.UnitAbilities = last->data.UnitAbilities = &smart_rally_worker;
+
+    smart_rally_click(clent, hall, mine);
+    smart_rally_readback(hall, NULL, 512.0f, 128.0f); /* scripts still read a point (#1975) */
+    smart_rally_train(hall, worker);
+    T_ASSERT(worker->orders->resource_goal == mine);
+    T_ASSERT(S_GoldMineOfWorker(worker) == mine);
+
+    smart_rally_train(hall, soldier);
+    T_NULL(G_GetIssuedOrderTarget(soldier));
+    T_ASSERT(G_GetIssuedOrderPoint(soldier, &point));
+    T_FEQ(point.x, 512.0f, 0.01f);
+
+    /* An empty mine and one that is gone leave the point. */
+    mine->resources = 0;
+    smart_rally_train(hall, late);
+    T_NULL(G_GetIssuedOrderTarget(late));
+    T_ASSERT(G_GetIssuedOrderPoint(late, &point));
+    G_FreeEdict(mine);
+    T_EQ(G_ResolveRallyTarget(hall, &point, NULL), RALLY_TARGET_POINT);
+    T_FEQ(point.x, 512.0f, 0.01f);
+    smart_rally_train(hall, last);
+    T_NULL(G_GetIssuedOrderTarget(last));
+    T_ASSERT(G_GetIssuedOrderPoint(last, &point));
+
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
 }

@@ -44,6 +44,13 @@ to the point without gathering. Explicit script `setrally` can still store the m
 scripted-mining tests continue to start a miner on production (1.29.2 itself stores a point for scripted `setrally` on a
 plain mine or enemy unit too). [#1975](https://github.com/saschb2b/open-work-work/issues/1975)
 
+The point rally also remembers the mine it was set on (`rally_t.entity`, checked by spawn time). A trained unit that can
+mine gold gets `smart` on that mine from `train_rally` while the mine has gold; every other unit, and a worker once the
+mine is empty or gone, walks to the point. Script readback does not change. 1.29.2's own Rally button says so
+(`Units/CommandStrings.txt`, `CmdRally`): "You can rally point gold mines or trees to auto-harvest." This differs from
+the idle Peasant measured in [#2471](https://github.com/saschb2b/open-work-work/issues/2471), whose first order was
+851970; ours is now 851971 for a worker sent to a mine.
+
 Rally is a control operation, not a consequence of selection. `SmartPoint` and the Rally point/entity target callbacks iterate `FOR_CONTROLLABLE_SELECTED_UNITS`, and `rally_command` validates the focused producer with `G_UnitCanControl`. Selecting an enemy or neutral producer for inspection must therefore never change its Rally target. See [selection-and-control.md](selection-and-control.md).
 
 Both the untouched default and an explicit rally onto the producer itself (right-click, Rally button, or scripted `setrally`/`smart`) use `RALLY_TARGET_SELF`: `GetUnitRallyPoint` returns null, `GetUnitRallyUnit` returns the producer, the issued target-order event fires for explicit orders, and newly trained units stand idle without an order.

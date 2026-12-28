@@ -1,0 +1,1 @@
+- **New workers mine the Gold Mine their town hall is rallied to.** They walked to the mine and stood there.

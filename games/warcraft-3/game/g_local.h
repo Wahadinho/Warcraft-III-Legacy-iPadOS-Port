@@ -2087,7 +2087,7 @@ typedef struct {
     component_t component;
     rallyTargetType_t type;
     vec2_t point;
-    edict_t *entity;
+    edict_t *entity; /* the target, or the Gold Mine a player's point rally was set on */
     uint32_t entity_spawn_time;
 } rally_t;
 
@@ -4079,6 +4079,7 @@ bool G_SetRallyPoint(edict_t *producer, vec2_t const *point);
 bool G_SetRallyEntity(edict_t *producer, edict_t *target);
 rallyTargetType_t G_ResolveRallyTarget(edict_t *producer, vec2_t *point, edict_t * *target);
 bool G_ApplyRallyOrder(edict_t *producer, edict_t *produced);
+bool G_RallyWorkerToMine(edict_t *producer, edict_t *worker);
 void G_InvalidateRallyTarget(edict_t *target);
 void G_UpdateRallyIndicator(gameClient_t *client);
 

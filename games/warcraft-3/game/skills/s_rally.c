@@ -75,6 +75,11 @@ static bool rally_issue_widget_click(edict_t *unit, cstring_t order, edict_t *wi
     if (G_UnitHasRally(unit) && rally_click_uses_point(unit, widget)) {
         if (!G_IssueUnitTargetOrder(unit, order, widget, queued, player)) return false;
         G_SetRallyPoint(unit, &widget->s.origin2);
+        if (S_GoldMineIsMine(widget)) {
+            rally_t *rally = G_GetRally(unit);
+            rally->entity = widget;
+            rally->entity_spawn_time = widget->spawn_time;
+        }
         return true;
     }
     if (!G_IssueUnitTargetOrder(unit, order, widget, queued, player)) return false;
@@ -209,6 +214,17 @@ void G_UpdateRallyIndicator(gameClient_t *client) {
     gi.LinkEntity(indicator);
 }
 
+/* The Rally button's own text (CommandStrings.txt, CmdRally) says "You can rally point gold mines or trees to
+ * auto-harvest": the rally reads as a point, and a new worker that can mine starts at the mine it was set on. */
+bool G_RallyWorkerToMine(edict_t *producer, edict_t *worker) {
+    rally_t const *rally = G_GetRally(producer);
+
+    if (!rally || rally->type != RALLY_TARGET_POINT || !rally->entity ||
+        rally->entity->spawn_time != rally->entity_spawn_time) return false;
+    return S_HarvestCanGold(worker) && S_GoldMineCanHarvest(rally->entity) &&
+           unit_issuetargetorder(worker, "smart", rally->entity);
+}
+
 bool G_ApplyRallyOrder(edict_t *producer, edict_t *produced) {
     vec2_t point;
     edict_t *target;
@@ -231,9 +247,13 @@ void G_InvalidateRallyTarget(edict_t *target) {
     if (!target) return;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *producer = &globals.edicts[i];
-        rally_t const *rally = G_GetRally(producer);
-        if (!producer->inuse || !rally || rally->type != RALLY_TARGET_ENTITY || rally->entity != target ||
+        rally_t *rally = G_GetRally(producer);
+        if (!producer->inuse || !rally || rally->entity != target ||
             rally->entity_spawn_time != target->spawn_time) {
+            continue;
+        }
+        if (rally->type == RALLY_TARGET_POINT) { /* the mine is gone, the point stays */
+            rally->entity = NULL;
             continue;
         }
         G_ResetRallyTarget(producer);

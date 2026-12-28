@@ -604,6 +604,7 @@ static void train_rally(edict_t *producer, edict_t *unit) {
         if (!producer->inuse || producer->serial != producer_serial || G_IsDeferredFree(producer) ||
             !unit->inuse || unit->serial != unit_serial || G_IsDeferredFree(unit)) return;
         if (G_ResolveRallyTarget(producer, &point, NULL) == RALLY_TARGET_POINT) {
+            if (G_RallyWorkerToMine(producer, unit)) return;
             unit_issue_point_order(unit, "smart", &MAKE(pointOrderParams_t, .point = &point,
                 .issuer_player = unit->s.player, .movement_event_id = 851970));
             return;
