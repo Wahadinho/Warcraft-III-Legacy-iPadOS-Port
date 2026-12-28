@@ -4625,7 +4625,8 @@ TEST(menu_fdf, single_player_screen_loads_tft_campaigns) {
     test_single_player_campaign_profile(true);
 }
 
-TEST(menu_fdf, campaign_return_shortcut_loads_campaign_data_after_gameplay) {
+/* The menu command that a mission ending its campaign sends (G_CampaignMenuTarget): no screen is loaded then. */
+static void test_campaign_return(cstring_t command, cstring_t title) {
     menuImport_t saved = mi;
     bool saved_expansion = test_fs_expansion;
     bool saved_skip_transitions = test_skip_menu_transitions;
@@ -4648,11 +4649,11 @@ TEST(menu_fdf, campaign_return_shortcut_loads_campaign_data_after_gameplay) {
 
     M_Init();
     T_NULL(UI_GetCurrentScreen()); /* Gameplay startup leaves no frontend screen initialized. */
-    Cmd_ExecuteString("menu_single_player_campaign_night_elf");
+    Cmd_ExecuteString(command);
     T_ASSERT(UI_GetCurrentScreen() == &singlePlayerMenuScreen);
     T_EQ(test_campaign_strings_read_count, 1);
     if (UI_FindFrame("MissionName"))
-        T_STREQ(UI_FindFrame("MissionName")->Text, "Eternity's End");
+        T_STREQ(UI_FindFrame("MissionName")->Text, title);
     else
         T_ASSERT(false);
     T_ASSERT(UI_FindFrame("MissionSelectFrame") && !UI_FindFrame("MissionSelectFrame")->hidden);
@@ -4669,6 +4670,14 @@ TEST(menu_fdf, campaign_return_shortcut_loads_campaign_data_after_gameplay) {
     test_fs_expansion = saved_expansion;
     test_skip_menu_transitions = saved_skip_transitions;
     mi = saved;
+}
+
+TEST(menu_fdf, campaign_return_shortcut_loads_campaign_data_after_gameplay) {
+    test_campaign_return("menu_single_player_campaign_human", "The Scourge of Lordaeron");
+    test_campaign_return("menu_single_player_campaign_undead", "Path of the Damned");
+    test_campaign_return("menu_single_player_campaign_orc", "The Invasion of Kalimdor");
+    test_campaign_return("menu_single_player_campaign_night_elf", "Eternity's End");
+    test_campaign_return("menu_single_player_campaign_tutorial", "Exodus of the Horde");
 }
 
 TEST(menu_fdf, campaign_backdrops_play_birth_before_stand) {

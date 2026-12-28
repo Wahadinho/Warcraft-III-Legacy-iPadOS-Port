@@ -119,7 +119,6 @@ static void UI_MenuCampaignHuman_f(void);
 static void UI_MenuCampaignOrc_f(void);
 static void UI_MenuCampaignUndead_f(void);
 static void UI_MenuCampaignNightElf_f(void);
-static void UI_MenuCampaignNightElfSelect(void);
 static void UI_MenuCampaignTutorial_f(void);
 static void UI_MenuVideoMode_f(void);
 static void UI_MenuCampaignSelect_f(void);
@@ -856,16 +855,19 @@ static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }
 static void UI_MenuSlotRace_f(void) { UI_MenuPair(GameSetup_SetSlotRace); }
 static void UI_MenuSlotHandicap_f(void) { UI_MenuPair(GameSetup_SetSlotHandicap); }
 static void UI_MenuLANAdvanced_f(void) { UI_MenuIndex(LAN_ShowAdvancedOptions); }
-static void UI_MenuCampaignHuman_f(void) { SinglePlayerMenu_LaunchCampaign("human"); }
-static void UI_MenuCampaignOrc_f(void) { SinglePlayerMenu_LaunchCampaign("orc"); }
-static void UI_MenuCampaignUndead_f(void) { SinglePlayerMenu_LaunchCampaign("undead"); }
-/* This route is also used after leaving a campaign map, when no menu screen (and
- * therefore no campaign data) may be initialized yet. Load the screen first. */
-static void UI_MenuCampaignNightElf_f(void) {
-    UI_RequestScreen(&singlePlayerMenuScreen, singlePlayerMenuScreen.glue, UI_MenuCampaignNightElfSelect);
+/* A mission that ends its campaign also comes here, when no menu screen (and therefore no campaign data) may be
+ * initialized yet. Load the screen first: all but Night Elf used to find no campaign and left the display black. */
+static cstring_t menu_campaign;
+static void UI_MenuCampaignShow(void) { SinglePlayerMenu_LaunchCampaign(menu_campaign); }
+static void UI_MenuCampaign(cstring_t name) {
+    menu_campaign = name;
+    UI_RequestScreen(&singlePlayerMenuScreen, (glueDest_t){0}, UI_MenuCampaignShow);
 }
-static void UI_MenuCampaignNightElfSelect(void) { SinglePlayerMenu_LaunchCampaign("NightElf"); }
-static void UI_MenuCampaignTutorial_f(void) { SinglePlayerMenu_LaunchCampaign("tutorial"); }
+static void UI_MenuCampaignHuman_f(void) { UI_MenuCampaign("human"); }
+static void UI_MenuCampaignOrc_f(void) { UI_MenuCampaign("orc"); }
+static void UI_MenuCampaignUndead_f(void) { UI_MenuCampaign("undead"); }
+static void UI_MenuCampaignNightElf_f(void) { UI_MenuCampaign("NightElf"); }
+static void UI_MenuCampaignTutorial_f(void) { UI_MenuCampaign("tutorial"); }
 
 static void UI_MenuMapImported_f(void) {
     if (mi.Cmd_Argc() < 2 || !*mi.Cmd_Argv(1)) return;
