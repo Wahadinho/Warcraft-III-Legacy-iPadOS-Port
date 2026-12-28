@@ -7,6 +7,16 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.24.1 (2026-12-28)
+
+A finished campaign leads on to the next one, and Quit Campaign goes back to the missions. This version plays together with 0.24.0, and your saved games and replays still open. If the host of a LAN game leaves, only a player with the same version can take over.
+
+### Highlights
+
+- **A finished campaign opens the next one's missions.** After the last mission of the tutorial, the Human and the Undead
+  campaign the screen stayed black, and only quitting the game helped. The same happened after Quit Campaign in the Victory
+  or Defeat box of a Human, Undead or Orc mission. That button now goes back to the campaign's missions.
+
 ## 0.24.0 (2026-12-27)
 
 A LAN game goes on when its host leaves or crashes, and multiplayer games start several seconds sooner. A game you play alone saves itself every five minutes, and a double click on a replay plays it. Computers and creeps pick their targets, cast their battle spells and use their items as in Warcraft III 1.29.2, and a building in the fog stays as you last saw it. Everyone in a LAN or Internet game needs this version, and saved games and replays from older versions no longer open.
