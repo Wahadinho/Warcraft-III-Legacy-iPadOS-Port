@@ -130,6 +130,17 @@ After a successful scripted revival, the player’s `EVENT_PLAYER_HERO_REVIVE_FI
 the native returns. `GetRevivingUnit()` identifies the same live Hero. A refused attempt emits nothing.
 The Altar and Tavern publish their own events outside the script wrappers.
 
+### Revival presentation (`G_HeroPresentRevival`)
+
+Measured in 1.29.2 on 2026-12-28 (`revive-probe.w3x` and `revive-probe2.w3x` via `tools/oww.py retail --fullscreen --size 1024x768 --audio` with `step-shots-driver.py`, [#3469](https://github.com/saschb2b/open-work-work/issues/3469)):
+
+- **Beam and sound:** both Altar revival (`CompleteHeroRevive`) and `ReviveHero` / `ReviveHeroLoc` with `doEyecandy=true` attach the Hero-race entry of `[Arev].Targetart` (`Units\CommonAbilityFunc.txt`) to the Hero's `origin` (`MOVETYPE_LINK`, so the beam follows a Hero that immediately walks away). The four melee models (`ReviveHuman`, `ReviveOrc`, `ReviveUndead`, `ReviveNightElf`) carry `SNDXAHRV` at frame 0; `ReviveDemon` has no sound event.
+- **Race selection:** the **Hero's** own `UnitData.race` picks the slot, not the player's or Altar's race — with a Human Player 0, `Hamg` (`human`) loads slot 0 (`ReviveHuman`), `Obla` (`orc`) slot 1 (`ReviveOrc`), `Udea` (`undead`) slot 2 (`ReviveUndead`), `Edem` (`nightelf`) slot 3 (`ReviveNightElf`), and both `Npbm` (`creeps`) and `Hvsh` (`naga`) fall through to slot 4 (`ReviveDemon`).
+- **Ready voice and minimap ring:** `G_HeroPresentRevival` also queues the Hero's Ready voice line (`G_QueueReadySound`, owner-only) and emits the green `PingColor` completion ring (`G_SendOwnerMinimapAlert`, owner-only). Allies with shared vision and enemies with sight see the beam and hear its `SNDXAHRV` event, without a minimap ring or Ready voice; enemies in fog see and hear nothing (`G_EffectInSnapshot`).
+- **`doEyecandy=false`:** suppresses all three (beam, Ready voice, and minimap ring).
+
+Tests: `wc3_hero_revive_presentation.*` (`games/warcraft-3/game/tests/t_hero_revive_presentation.c`).
+
 The finish event is published after the Hero is alive and positioned. An active
 revival exposes the existing command-card Cancel action; cancellation refunds
 `Misc.ReviveRefundRate` (1.0 in 1.29.2, so all of it) of the gold/lumber charged, rounded down per resource

@@ -31,6 +31,7 @@ The following high-confidence gameplay completions also call `G_SendOwnerMinimap
 | construction completes | completed building `s.origin2` |
 | unit training completes | completed unit `s.origin2` |
 | research completes | researching producer `s.origin2` |
+| Hero revival completes (Altar or `ReviveHero`/`ReviveHeroLoc` with `doEyecandy=true`) | revived Hero `s.origin2` |
 
 A completion ping is `PingColor` (green) for 1.35 seconds, [measured](#measured-in-1292) for a finished building; training and research share the call and are not measured.
 
@@ -389,7 +390,7 @@ Shared additions are intentionally content-neutral: `game_import.MinimapPing` se
 ## Known Gaps
 
 - spells that only lay a buff on an enemy, most of which alert at the cast in 1.29.2 ([below](#which-damage-alerts));
-- hero-revive and building-morph completion alert policy.
+- building-morph completion alert policy.
 
 Do not fill these gaps by guessing constants.
 
