@@ -18,6 +18,7 @@ void reset_entities(void);
 void setup_test_world(void);
 slkTestData_t *parse_slk_string(char const *);
 void free_slk_rows(slkTestData_t *);
+void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield);
 
 #define SB_INDEX 91 // sound index the stand-in registry gives the interface file; dialogue 92, others 93
 
@@ -182,6 +183,40 @@ TEST(wc3_sound_bus, params_from_label_alone_marks_speech_and_other_labels_stay_e
         "endfunction\n"));
     T_EQ(sb_seen.calls, 1u);
     T_ASSERT(!(sb_seen.flags & (SOUND_VOICE | SOUND_INTERFACE)));
+    sb_done(&fix);
+}
+
+/* the next map's numbers: its dialogue has the one the interface file had */
+static int sb_next_index(cstring_t path) { return strstr(path, "Dialogue") ? SB_INDEX : SB_INDEX + 2; }
+static int sb_next_alias(cstring_t path, cstring_t alias) { (void)alias; return sb_next_index(path); }
+static void sb_yield(void) {}
+
+/* The server numbers a map's sounds from 1 again. A number that was a unit's reply or a click in the mission before kept
+ * its rules, so a line of Orc05's opening scene was muted with the unit sounds. */
+TEST(wc3_sound_bus, dialogue_is_speech_under_a_number_the_last_map_gave_another_sound) {
+    busFix_t fix;
+
+    sb_setup(&fix);
+    G_PlayUISoundForPlayer(&g_edicts[0], "TestClick");
+    T_EQ(sb_seen.index, SB_INDEX);
+    T_ASSERT(sb_seen.flags & SOUND_INTERFACE);
+    game_test_media.SoundIndex = sb_next_index;
+    game_test_media.SoundIndexAlias = sb_next_alias;
+    G_SpawnEntities("", sb_yield);
+    T_NULL(G_SoundIndexPolicy(SB_INDEX));
+    g_edicts[0].client->connected = true;
+    sb_seen = (busCapture_t){ 0 };
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  local sound s = CreateSound(\"Sound\\\\Dialogue\\\\Test\\\\T01Arthas01.mp3\", false, false, false, 10, 10, "
+        "\"DefaultEAXON\")\n"
+        "  call SetSoundParamsFromLabel(s, \"T01Arthas01\")\n"
+        "  call StartSound(s)\n"
+        "endfunction\n"));
+    T_EQ(sb_seen.calls, 1u);
+    T_EQ(sb_seen.index, SB_INDEX);
+    T_ASSERT(sb_seen.flags & SOUND_VOICE);
+    T_ASSERT(!(sb_seen.flags & SOUND_INTERFACE));
     sb_done(&fix);
 }
 
