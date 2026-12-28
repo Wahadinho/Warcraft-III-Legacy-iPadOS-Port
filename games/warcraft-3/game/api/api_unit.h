@@ -4,6 +4,7 @@
 #include "units/corpse_decay.h"
 #include "units/create_structure.h"
 #include "units/hero_level.h"
+#include "units/hero_revive_fx.h"
 #include "skills/s_cargo_query.h"
 #include "skills/s_immolation.h"
 #include "skills/s_pulse_marks.h"
@@ -935,9 +936,10 @@ uint32_t BlzStartUnitAbilityCooldown(jass_t *j) {
 
 /* 1.29.2 (enter-while-away.j): a Hero revived in another region than it fell in enters that one and leaves its own, the
  * filter inside the call and the triggers after the script. Neither happened here: G_RunEntities saw no step. */
-static bool api_revive_hero(edict_t *hero, float x, float y) {
+static bool api_revive_hero(edict_t *hero, float x, float y, bool do_eyecandy) {
     vec2_t const fell = hero ? hero->s.origin2 : (vec2_t){ 0 };
     if (!G_ReviveHero(hero, x, y)) return false;
+    if (do_eyecandy) G_HeroPresentRevival(hero);
     G_PublishLeaveOrders(hero); /* a revived Paladin's Defend issued "undefend" inside the call (#3199) */
     G_UnitCrossed(hero, &fell);
     G_PublishEvent(hero, EVENT_PLAYER_HERO_REVIVE_FINISH);
@@ -949,15 +951,15 @@ uint32_t ReviveHero(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     float x = jass_checknumber(j, 2);
     float y = jass_checknumber(j, 3);
-    //bool doEyecandy = jass_checkboolean(j, 4);
-    return jass_pushboolean(j, api_revive_hero(whichHero, x, y));
+    bool const doEyecandy = jass_checkboolean(j, 4);
+    return jass_pushboolean(j, api_revive_hero(whichHero, x, y, doEyecandy));
 }
 uint32_t ReviveHeroLoc(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     vec2_t const *location = jass_checkhandle(j, 2, "location");
-    //bool doEyecandy = jass_checkboolean(j, 3);
+    bool const doEyecandy = jass_checkboolean(j, 3);
     return jass_pushboolean(j, whichHero && location &&
-        api_revive_hero(whichHero, location->x, location->y));
+        api_revive_hero(whichHero, location->x, location->y, doEyecandy));
 }
 uint32_t SetUnitExploded(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

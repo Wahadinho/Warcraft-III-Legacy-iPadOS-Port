@@ -3,6 +3,7 @@
 #include "s_sacrifice.h"
 #include "s_train_refund.h"
 #include "units/building_upgrade.h"
+#include "units/hero_revive_fx.h"
 #include "units/production_tick.h"
 #include "units/point_order.h"
 #include "player/shortcuts.h"
@@ -548,7 +549,7 @@ static bool CompleteHeroRevive(edict_t *altar, edict_t *hero) {
     revival->queue_next = NULL;
     revival->player = 0;
     hero->s.angle = hero->facing = angle;
-    G_ReviveHero(hero, origin.x, origin.y);
+    if (G_ReviveHero(hero, origin.x, origin.y)) G_HeroPresentRevival(hero);
     G_PublishEventWithSource(hero, EVENT_PLAYER_HERO_REVIVE_FINISH, altar);
     G_PublishEventWithSource(hero, EVENT_UNIT_HERO_REVIVE_FINISH, altar);
     G_ApplyRallyOrder(altar, hero);
