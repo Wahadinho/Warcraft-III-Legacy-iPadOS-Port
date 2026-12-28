@@ -127,8 +127,11 @@ main-menu-only session boundary and must not be used for WC3 Quit Mission becaus
 `CL_Disconnect()` and immediately show the menu while the campaign server/game module is still alive, because game teardown owns
 FDF/template state that the front-end must rebuild afterward.
 
-A mission that ends its campaign resolves its race-specific menu command only after the frontend has rebuilt the single-player
-screen. Every `menu_single_player_campaign_<race>` command must use `UI_RequestScreen()` with a configure callback that selects
+A mission left through `EndGame` resolves its race-specific menu command only after the frontend has rebuilt the single-player
+screen. That is the end of a campaign's last mission, which names the next campaign (`SetCampaignAvailableBJ`), and Quit Campaign
+in the Victory and Defeat dialogs of the Human, Undead, Orc and Night Elf missions, whose scripts name their own race as the map
+starts. The tutorial's (`RACE_OTHER`) and The Frozen Throne's (the stub `SetCampaignMenuRaceEx`) come back to the campaign list.
+Every `menu_single_player_campaign_<race>` command must use `UI_RequestScreen()` with a configure callback that selects
 the campaign after `SinglePlayerMenu_Init()` loads `CampaignStrings.txt`; calling `SinglePlayerMenu_LaunchCampaign()` directly
 can run while no frontend screen is active and its campaign table is empty. The resulting `UI: unknown campaign 'orc'` leaves
 the player on a blank screen. That direct route also skips `SinglePlayerMenu_ShowCampaign()`, which normally builds the visible
