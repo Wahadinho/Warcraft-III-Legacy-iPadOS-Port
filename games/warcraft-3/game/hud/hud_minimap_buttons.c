@@ -9,6 +9,7 @@
  */
 #include "hud_local.h"
 #include "hud_utils.h"
+#include "../core/machine.h"
 #include "../g_minimap_markers.h"
 
 #define MINIMAP_BUTTON_COUNT 5 // buttons; Signal, Terrain, Ally Color Mode, Creep Display, Formation, top to bottom
@@ -97,9 +98,9 @@ void UI_WriteMinimapButtons(gameClient_t *client) {
          * disabled. */
         { "MiniMapTerrainButtonActive", "Pushed", NULL },
         { minimap_ally_stem[mode], "Pushed", "allycolors" },
-        { G_CreepCampMarkersShown(client->ps.number) ? "MiniMapCreepButtonActive" : "MiniMapCreepButtonInactive",
+        { G_ClientCreepCampMarkersShown(client) ? "MiniMapCreepButtonActive" : "MiniMapCreepButtonInactive",
           "Pushed", "creepcamps" },
-        { G_FormationOn(client->ps.number) ? "MiniMapFormationOnButton" : "MiniMapFormationOffButton", "EnabledPushed",
+        { G_ClientFormationOn(client) ? "MiniMapFormationOnButton" : "MiniMapFormationOffButton", "EnabledPushed",
           "formation" },
     };
     FOR_LOOP(i, MINIMAP_BUTTON_COUNT) UI_WriteMinimapButton(client, i, &art[i]);

@@ -101,13 +101,18 @@ Options belong to the person at the screen, so what is chosen on one machine cou
 | HUD | Classic or Modern |
 | Up to 24 units at once, a drag box leaves workers out | its selections |
 | [Ally Plans](ally-plans.md) | what it shows its allies and sees of theirs |
+| Formation movement, creep camps | the two minimap switches, their button art, group move speed, and minimap camp discs (#3484) |
+| Open menus (F10, Quests, Log) | modal dimming, noon light shift, and HUD greying stay on the screen where the menu is open (#3484) |
 
 The game kept all but the last by player. A client tells its choices before each begin and at each change, so the
 guest's replaced the host's as soon as the guest joined, and later whichever machine spoke last won. The guest's camera
 never started at its own distance either, since the host's begin had used up the player's one start.
 
-The two switches beside the minimap, formation movement and creep camps, are no options and still the player's: a press
-on one machine changes both.
+Each machine keeps its own formation movement and creep camp bit (cleared when it leaves or a new map starts); script
+`SetCreepCampFilterState` still applies to every machine on the player. Open menus swap `modal_flags`,
+`quest_dialog_open`, `cinefilter_*` and `UI_PLAYERSTAT_LIGHT_PHASE` per view, while shared JASS dialogs
+(`WC3_MODAL_DIALOG`) apply to and clear on every view of the seat. `G_RefreshQuestPause` counts extra views so one
+machine's menu never pauses a co-op session.
 
 ## Data flow
 
@@ -129,7 +134,7 @@ on one machine changes both.
 | A chat line names the person at the machine that typed it: the guest's connection name (`game_import.ViewName`, the name `client_t.name` of the connection playing that view), in the player's colour; the host's machine speaks as the player, whose name a script may set (#1322) | `PF_ViewName` in `server/sv_send.c`; `G_ClientViewName` in `g_views.c`; `G_ChatDeliver` in `player/g_chat.c` |
 | A level change from a running game (a campaign's ChangeLevel, the `map` command) saves the guests that share the host's player (`SV_SeatGuest`) and, after the reset, asks each to connect again (`client_connect`, Q2's reconnect) on the player the host gets in the next map; the client answers with `new` and loads the next map as at a lobby's start. Any other remote client is told the game is over before it is forgotten | `SV_Map`, `SV_SaveClient`, `SV_RestoreClient`, `SV_RestoreSeatGuests` in `sv_init.c`; `client_connect` in `CL_ConnectionlessPacket`, `client/cl_main.c` |
 | Each connection of a player is a view, numbered at begin (`client_t.view`) and already for the preferences its client tells right before that, which went to the host's view else. View 0 is the host's machine: it speaks as the player and may skip a cinematic. It stays free while the host still loads, because a guest that had loaded sooner took both. The server names a connection's view to the game around its input, commands, begin, snapshot and datagram, and when it leaves while the player stays | `SV_FreeView` in `server/sv_user.c`; `SV_ClientView` in `server/sv_send.c`; `game_export.ClientView`, `clientViewEvent_t` in `server/game_connection.h` |
-| The game swaps the acting view's camera, camera outputs, selection HUD stats, command menu, info panel cache and selection focus into the one client, and back after; everything else (resources, tech, script state) stays the player's | `G_ClientView`, `G_ExchangeView` in `games/warcraft-3/game/core/g_views.c` |
+| The game swaps the acting view's camera, camera outputs, selection HUD stats, command menu, info panel cache, selection focus, open menu state (`modal_flags`, `quest_dialog_open`) and cinefilter/light phase into the one client, and back after; everything else (resources, tech, script state) stays the player's | `G_ClientView`, `G_ExchangeView` in `games/warcraft-3/game/core/g_views.c` |
 | An extra view selects with a `selected` bit above the players' (`MAX_PLAYERS`..31, four extra views in a game); script natives use every view's bit of the player | `G_ClientViewBit`, `G_PlayerSelectionMask` in `g_views.c`; `SelectUnit`, `ClearSelection`, `IsUnitSelected`, `GROUPENUM_SELECTED` |
 | A snapshot's selection circles are the viewing machine's: the game marks `RF_SELECTED` (the server used to, from the player number) | `G_CustomizeEntity` in `g_main.c` |
 | The frame's view pass runs the camera, cursor, dialogue, command card, info panel and selection sync once per view, each written to its machine only (`gi.UnicastView`) | `FOR_CLIENT_VIEWS` in `g_local.h`; `G_RunClients`, `G_UpdateClientCommandCards`, `G_UpdateClientInfoPanels`, `G_UpdateClientSelections` |
@@ -161,6 +166,7 @@ ChangeLevel.
 | `games/warcraft-3/tests/test_menu_lobby_shared.c` | the host's lobby on a one-User map (`Maps\SlotList-solo.w3m`, `tools/wc3fixturegen.py solo`) publishes the Share Units row; a two-User map gets none |
 | `games/warcraft-3/tests/test_server_shared_seat_view.c` | each machine on a seat begins as its own view, tells its camera distance, its CustomKeys.txt and its options before begin in it, pans and gets snapshots in it, gets the unicasts addressed to its view only, and gives up its view when it leaves |
 | `games/warcraft-3/game/tests/t_shared_options.c`, `wc3_mine_workers.each_machine_of_a_player_shows_its_own` | every choice of [the table above](#options-of-each-machine) stays its machine's, whoever speaks last; a script's pan leaves each its zoom, its distance reaches both and its reset gives each its own; a guest that left leaves nothing behind; the end of a text, a scene, an error and a line of a paused game reach the machines they are for |
+| `games/warcraft-3/game/tests/t_shared_modal_switches.c` | opening F10 dims and greys only its own machine without pausing co-op, shared script dialogs clear on both machines whichever clicks, formation movement and creep camp visibility stay per machine, and both survive guest rejoin and mission change (#3484) |
 | `games/warcraft-3/tests/test_server_shared_seat_carry.c` | a level change from a running game reconnects the Share Units guest on the host's player and sends it the next map's loading screen; a player of a seat of its own is let go |
 | `games/warcraft-3/tests/test_server_shared_seat_name.c` | each view of a seat answers its connection's name; a view no machine plays, another seat's machine and a guest still loading answer none |
 | `games/warcraft-3/tests/test_server_shared_seat_sound.c` | an owner sound reaches only the view the game addressed, and both machines when it addressed none |

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "g_local.h"
+#include "core/machine.h"
 #include "hud/command_card_refresh.h"
 #include "hud/hud_menu_options.h"
 #include "units/ability_ranks.h"
@@ -2524,17 +2525,14 @@ CLIENTCOMMAND(MinimapAllyColors) {
     G_RefreshResourceBar(clent);
 }
 
-/* Alt-F and the Formation button: turn this player's formation movement off or on (g_formation.c). */
 CLIENTCOMMAND(Formation) {
     (void)argc; (void)argv;
-    G_SetFormationOn((int32_t)clent->client->ps.number, !G_FormationOn(clent->client->ps.number));
+    G_SetClientFormationOn(clent->client, !G_ClientFormationOn(clent->client));
     G_RefreshResourceBar(clent);
 }
-
-/* Alt-R and the Creep Display button: show or hide this player's creep camps on the minimap. */
 CLIENTCOMMAND(MinimapCreepCamps) {
     (void)argc; (void)argv;
-    G_SetCreepCampMarkersShown((int32_t)clent->client->ps.number, !G_CreepCampMarkersShown(clent->client->ps.number));
+    G_SetClientCreepCampMarkersShown(clent->client, !G_ClientCreepCampMarkersShown(clent->client));
     G_RefreshResourceBar(clent);
 }
 
