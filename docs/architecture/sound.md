@@ -243,6 +243,11 @@ rule would find none, and a policy's limits count one-shots only. Lost Temple's 
 script sounds with zero available slots (#1925). Policy sounds kept counting loops until #2913, so 24 loops near
 the camera silenced campaign speech.
 
+The game keeps a sound's rules, volume and length by its sound number, and the server numbers the sounds of each map from
+1 again. `G_SpawnEntities` therefore clears them with `G_ResetSoundPresentationState` before the map names its sounds.
+While only the game's start cleared them, a cutscene line whose number was a unit's reply in the mission before kept that
+reply's channel, which `SetCineModeVolumeGroupsBJ` mutes: Cenarius was silent in the opening scene of Orc05.
+
 Positioned ambient loops use lateral displacement along the listener's right vector for stereo balance.
 Normalizing by the source distance made a loop just off center completely silent in the opposite ear.
 The fitted pan fraction is lateral displacement divided by 4800 world units. This is a symmetric fit to

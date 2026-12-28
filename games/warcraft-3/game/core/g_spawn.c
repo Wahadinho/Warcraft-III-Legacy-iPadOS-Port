@@ -1034,7 +1034,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_ClearTerrainPathEdits();
     G_ClearScriptImages();
     memset(&level, 0, sizeof(level));
-    G_ResetScriptPlayback();
+    G_ResetSoundPresentationState(); /* the server numbers the sounds anew: a number's old rules muted a cutscene's voice */
     G_ResetSelectionSoundState();
     G_ResetClientViews(); /* a new map's machines get their views as the server names them */
     /* Clear live chat stacks and JASS EVENT_PLAYER_CHAT strings across map loads (#2781). */
