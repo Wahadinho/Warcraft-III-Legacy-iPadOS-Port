@@ -14,6 +14,7 @@
  * recovered from retail.
  */
 #include "g_minimap_markers.h"
+#include "core/machine.h"
 #include "world/effect_sight.h"
 #include "units/creep_camp.h"
 
@@ -58,7 +59,7 @@ static mmMarker_t mm_markers[WC3_MINIMAP_MARKERS_MAX];
 static uint32_t mm_marker_count;
 static uint32_t mm_known_serial; /* level.edict_serial at the last rebuild: a creep past it has no marker yet */
 static uint16_t mm_slot[MAX_GAME_ENTITIES]; /* mm_markers index + 1, by edict number; 0 = no marker */
-static bool mm_camps_hidden[MAX_PLAYERS];   /* the creep-camp display is on unless a player turned it off */
+static uint32_t mm_camps_hidden;            /* machines (G_ClientViewBit) with creep-camp display off */
 static mmData_t mm_data;
 static mmWanted_t mm_wanted[WC3_MINIMAP_MARKERS_MAX];
 
@@ -114,19 +115,39 @@ bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
     if (!marker) return G_FowPlayerCanSeeEntity(player, ent) || G_FowPlayerSeesMasked(player, ent);
     if (player >= MAX_PLAYERS) return false;
     if (!marker->camp) return !G_KnowsBuilding(player, marker->source);
-    return !mm_camps_hidden[player] && marker->remember & (1u << player) && !G_FowPointIsVisible(player, &ent->s.origin2);
+    gameClient_t const *client = G_GetPlayerClientByNumber(player);
+    uint32_t const bit = client && client->ps.number == player ? G_ClientViewBit(client) : (1u << player);
+    return !(mm_camps_hidden & bit) && (marker->remember & (1u << player)) && !G_FowPointIsVisible(player, &ent->s.origin2);
 }
 
 /* The Creep Display button rides the console layer and shows this state, so a change drops the affected consoles'
  * cache (gold -1) and the next resource-bar pass re-sends the button with its new art. */
 void G_SetCreepCampMarkersShown(int32_t player, bool shown) {
-    FOR_LOOP(i, MAX_PLAYERS) if (player < 0 || (uint32_t)player == i) mm_camps_hidden[i] = !shown;
+    uint32_t const mask = player < 0 ? ~0u : G_PlayerSelectionMask((uint32_t)player);
+    if (shown) mm_camps_hidden &= ~mask;
+    else mm_camps_hidden |= mask;
     FOR_LOOP(i, game.max_clients) if (player < 0 || game.clients[i].ps.number == (uint32_t)player)
         game.clients[i].resourcebar.gold = -1;
 }
 
+void G_SetClientCreepCampMarkersShown(gameClient_t *client, bool shown) {
+    if (!client) return;
+    uint32_t const bit = G_ClientViewBit(client);
+    if (shown) mm_camps_hidden &= ~bit;
+    else mm_camps_hidden |= bit;
+    client->resourcebar.gold = -1;
+}
+
+bool G_ClientCreepCampMarkersShown(gameClient_t const *client) {
+    return client && !(mm_camps_hidden & G_ClientViewBit(client));
+}
+
+void G_ForgetCreepCamps(uint32_t machine) {
+    if (machine < 32) mm_camps_hidden &= ~(1u << machine);
+}
+
 bool G_CreepCampMarkersShown(uint32_t player) {
-    return player < MAX_PLAYERS && !mm_camps_hidden[player];
+    return player < MAX_PLAYERS && !(mm_camps_hidden & (1u << player));
 }
 
 /* UI\MiscData.txt stores colours as A,R,G,B. */

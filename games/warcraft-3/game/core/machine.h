@@ -13,5 +13,14 @@ static inline uint32_t G_ClientMachine(gameClient_t const *client) {
 }
 void G_ForgetMachine(uint32_t machine); /* it left its player: what it told of the player's choices goes with it */
 void G_SpreadCameraDistance(gameClient_t const *client, bool scripted); /* player/camera_prefs.c */
+uint32_t G_ClientExtraViewCount(gameClient_t const *client); /* core/g_views.c */
+void G_VisitEveryClientView(edict_t *player, uint32_t modal, bool open, void (*apply)(edict_t *, uint32_t, bool));
+void G_RefreshQuestPause(void); /* core/g_main.c */
+bool G_ClientFormationOn(gameClient_t const *client); /* g_formation.c */
+void G_SetClientFormationOn(gameClient_t *client, bool on);
+void G_ForgetFormation(uint32_t machine);
+bool G_ClientCreepCampMarkersShown(gameClient_t const *client); /* world/g_minimap_markers.c */
+void G_SetClientCreepCampMarkersShown(gameClient_t *client, bool shown);
+void G_ForgetCreepCamps(uint32_t machine);
 
 #endif
