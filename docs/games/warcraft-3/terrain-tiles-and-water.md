@@ -81,6 +81,8 @@ Renderer code: `r_war3map_water.c`, `R_WaterCornerColor` in `r_war3map_utils.c`,
 - **Edge fade.** A tile draws when any corner has the water flag, so the outer edge of every water region has only dry
   corners. Those corners get alpha 0. At `Smin_A` (10 in stock data) they left a faint grid-aligned line in the shallows.
   Only 27 of Human03's dry corners on mixed tiles are below the surface, so this is a seam fix and not a depth change.
+- **Ramps.** The ground is drawn half a level higher at a ramp's middle corners, so the depth that sets the water's
+  opacity counts from there. Orc02's oases, whose rims are ramps, had deep water up to a hard edge without it.
 - **No tint below the surface.** Ground tiles (`R_MakeTile`) and cliff meshes (`R_BakeCliffVertex`) keep their own
   colour at any depth, wet or dry ([measured](#shadows-and-rings-on-water)). Only the water in front of them colours
   them. Both used to darken with the water level above them, which also drew dark patches on dry ground whose vertices
@@ -109,7 +111,9 @@ The LostTemple cliff shore, explored and then fogged: once `G_ClientBegin` is lo
 300 `wait`s, `screenshot 1` on `-tft +map 'Maps/(4)LostTemple.w3m'`; the shore is the right third of the frame.
 
 Tests: `renderer_terrain.water_tiles_continue_through_the_map_edge_margin`, `water_fades_to_nothing_only_at_dry_corners`,
-`ground_and_cliffs_below_a_water_level_keep_their_colour`, `shadow_lies_on_the_water_as_strong_as_the_water_is_opaque`,
+`ground_and_cliffs_below_a_water_level_keep_their_colour`,
+`water_on_a_ramp_is_as_opaque_as_it_is_deep_over_the_drawn_ground`,
+`shadow_lies_on_the_water_as_strong_as_the_water_is_opaque`,
 `shore_wave_model_and_rotation_follow_deep_corners`,
 `map_info_flags_are_read_past_the_authored_strings`, `shore_waves_follow_map_flags_and_draw_only_in_the_solid_pass`,
 `shore_wave_stands_are_drawn_by_rarity`, `shore_waves_run_one_by_one_and_start_anew_when_they_come_into_view`,
