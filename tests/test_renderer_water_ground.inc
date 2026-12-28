@@ -122,6 +122,29 @@ TEST(renderer_terrain, shadow_lies_on_the_water_as_strong_as_the_water_is_opaque
     test_ground_water_end(&saved);
 }
 
+/* The middle corners of a ramp are drawn half a level above their own height. Water over them went by the height without
+ * that, so the oases of Orc02, whose rims are ramps, had deep water up to a hard edge on ground just below the surface. */
+TEST(renderer_terrain, water_on_a_ramp_is_as_opaque_as_it_is_deep_over_the_drawn_ground) {
+    static struct { bool ramp, middle; float depth; uint8_t opaque; } const cases[] = {
+        { true, true, 10 + TILE_SIZE / 2, 50 }, { true, true, 100 + TILE_SIZE / 2, 250 },
+        { true, false, 10, 50 }, { true, false, 100, 250 }, { false, true, 100, 250 }, /* a cliff's own variation */
+    };
+    war3mapVertex_t verts[4];
+    war3map_t map = { .width = 2, .height = 2, .vertices = verts };
+    refImport_t const saved = test_ground_water_begin();
+    FOR_LOOP(n, sizeof(cases) / sizeof(*cases)) {
+        vec3_t pos[4];
+        color32_t color[4];
+        FOR_LOOP(i, 4) {
+            verts[i] = test_bed(cases[n].depth, true);
+            verts[i].ramp = cases[n].ramp, verts[i].cliffVariation = cases[n].middle;
+        }
+        R_WaterTileCorners(&map, 0, 0, pos, color);
+        FOR_LOOP(i, 4) T_EQ(color[i].a, cases[n].opaque);
+    }
+    test_ground_water_end(&saved);
+}
+
 /* A picture on the surface (#3164): on the water where there is some and on the ground beside it, one whole rectangle. In
  * 1.29.2 it is full everywhere, or as see-through as the water is there and full on the shore (input-images.j). The cells
  * go from deep water over a shallow to a shore that comes out of the water. */

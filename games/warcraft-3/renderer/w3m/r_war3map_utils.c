@@ -165,6 +165,8 @@ void R_WaterTileCorners(war3map_t const *map, uint32_t x, uint32_t y, vec3_t pos
         war3mapVertex_t const *vertex = GetWar3MapVertex(map, cx, cy);
         float const level = GetWar3MapVertexWaterLevel(vertex);
         pos[i] = (vec3_t){ map->center.x + cx * TILE_SIZE, map->center.y + cy * TILE_SIZE, level };
-        color[i] = R_WaterCornerColor(style, vertex, (level - GetWar3MapVertexHeight(vertex)) / TILE_SIZE);
+        /* The ground is drawn half a level higher at a ramp's middle corners (R_GetVertexPosition). */
+        float const lift = vertex->ramp && vertex->cliffVariation ? TILE_SIZE / 2 : 0;
+        color[i] = R_WaterCornerColor(style, vertex, (level - GetWar3MapVertexHeight(vertex) - lift) / TILE_SIZE);
     }
 }
