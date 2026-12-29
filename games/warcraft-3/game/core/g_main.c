@@ -2372,19 +2372,15 @@ void G_RefreshPauseState(void) {
 
 /* Quest presentation is local, so only a single connected client may promote
  * that modal state into an authoritative simulation pause. */
-static void G_RefreshQuestPause(void) {
-    uint32_t connected = 0;
-    uint32_t modal = 0;
+void G_RefreshQuestPause(void) {
+    uint32_t connected = 0, modal = 0;
 
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         if (!client->connected) continue;
-        connected++;
+        connected += 1 + G_ClientExtraViewCount(client);
         modal |= client->modal_flags;
     }
-
-    /* A local/single-player modal may freeze the simulation. One player's
-     * quest screen must never globally pause a multi-client match. */
     G_DialogPauseOpening(connected == 1 && modal == WC3_MODAL_DIALOG);
     level.modal_paused = connected == 1 && modal;
     level.quest_paused = level.modal_paused;
@@ -2397,15 +2393,18 @@ void G_SetScriptPaused(bool paused) {
     G_RefreshPauseState();
 }
 
-void G_SetClientModal(edict_t *player, uint32_t modal, bool open) {
-    if (!player || !player->client || !modal) return;
+static void G_ApplyViewModal(edict_t *player, uint32_t modal, bool open) {
     uint32_t const old = player->client->modal_flags;
     if (open) player->client->modal_flags |= modal;
     else player->client->modal_flags &= ~modal;
-    /* A window greys the HUD at once, so waiting for a resource change left the enabled hotkey labels behind a dialog
-     * (#537), and the cards behind every window (#2957). Refresh just this viewer on either edge. */
     if (!old != !player->client->modal_flags && player->client->connected) UI_HudBlockedChanged(player);
     G_WriteClientCineFilter(player->client);
+}
+
+void G_SetClientModal(edict_t *player, uint32_t modal, bool open) {
+    if (!player || !player->client || !modal) return;
+    if (modal == WC3_MODAL_DIALOG) G_VisitEveryClientView(player, modal, open, G_ApplyViewModal);
+    else FOR_CLIENT_VIEWS(player->client) G_ApplyViewModal(player, modal, open);
     G_RefreshQuestPause();
 }
 
@@ -2563,6 +2562,7 @@ static void G_ClientBegin(edict_t *edict) {
     UI_WriteLeaderboard(edict);
     UI_WriteMultiboard(edict);
     UI_JassDialogRestore(edict);
+    G_WriteClientCineFilter(client);
     G_ResendMineWorkerLabels();
 
     G_AccumulatePlayerFood(client);

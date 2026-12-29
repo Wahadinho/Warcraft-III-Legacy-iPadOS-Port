@@ -41,6 +41,10 @@ typedef struct {
     uint32_t shop_patron_refresh_ms;
     infoPanelCache_t infopanel;
     uint32_t focus; /* the selection's focused unit (G_SelectionFocusSlot) */
+    uint32_t modal_flags;
+    bool quest_dialog_open;
+    uint32_t light_phase; /* ps.stats[UI_PLAYERSTAT_LIGHT_PHASE] */
+    uint8_t cinefilter[offsetof(player_t, cinefade) - offsetof(player_t, cinefilter_image)];
 } viewState_t;
 
 /* One extra view: a connection numbered `view` (>= 1) of `client`. */
@@ -100,6 +104,16 @@ static void G_ExchangeView(gameClient_t *c, viewState_t *v) {
     G_SwapBytes(&c->shop_patron_refresh_ms, &v->shop_patron_refresh_ms, sizeof(v->shop_patron_refresh_ms));
     G_SwapBytes(&c->infopanel, &v->infopanel, sizeof(v->infopanel));
     G_SwapBytes(G_SelectionFocusSlot(c), &v->focus, sizeof(v->focus));
+    G_SwapBytes(&c->modal_flags, &v->modal_flags, sizeof(v->modal_flags));
+    G_SwapBytes(&c->quest_dialog_open, &v->quest_dialog_open, sizeof(v->quest_dialog_open));
+    G_SwapBytes(&c->ps.stats[UI_PLAYERSTAT_LIGHT_PHASE], &v->light_phase, sizeof(v->light_phase));
+    G_SwapBytes(&c->ps.cinefilter_image, v->cinefilter, sizeof(v->cinefilter));
+}
+
+uint32_t G_ClientExtraViewCount(gameClient_t const *c) {
+    uint32_t count = 0;
+    FOR_LOOP(i, MAX_EXTRA_VIEWS) if (extra[i].client == c) count++;
+    return count;
 }
 
 static bool G_HasExtraViews(gameClient_t const *c) {
@@ -180,6 +194,7 @@ static uint8_t G_ViewSlot(gameClient_t *c, uint32_t view) {
     *v = (extraView_t){ .client = c, .view = view };
     v->state.camera = c->camera;
     memcpy(v->state.lens, &c->ps.viewangles, sizeof(v->state.lens));
+    v->state.light_phase = c->ps.stats[UI_PLAYERSTAT_ENV_PHASE];
     v->state.infopanel = (infoPanelCache_t){ .entity = UINT32_MAX, .count = -2 }; /* the first refresh writes it */
     FOR_LOOP(e, globals.num_edicts) g_edicts[e].selected &= ~(1u << (MAX_PLAYERS + free_slot));
     return (uint8_t)(free_slot + 1);
@@ -252,7 +267,32 @@ bool G_ViewRestLayer(edict_t *ent, uint32_t layer) {
 void G_ForgetMachine(uint32_t machine) {
     G_ForgetCameraPreference(machine);
     G_SetCustomKeys(machine, NULL);
+    G_ForgetFormation(machine);
+    G_ForgetCreepCamps(machine);
     hud.modern &= ~(1u << machine);
+}
+
+/* Visit every machine on player's seat even while one machine acts (for player-wide script dialogs, #3484). */
+void G_VisitEveryClientView(edict_t *player, uint32_t modal, bool open, void (*apply)(edict_t *, uint32_t, bool)) {
+    gameClient_t *c = player ? player->client : NULL;
+    if (!G_ClientInRange(c) || !G_HasExtraViews(c)) { apply(player, modal, open); return; }
+    clientViews_t *cv = &views[G_ClientIndex(c)];
+    uint8_t const saved_resident = cv->resident;
+    bool const saved_acting = cv->acting;
+    int32_t const saved_unicast = saved_acting ? (saved_resident ? (int32_t)extra[saved_resident - 1].view : 0) : -1;
+    cv->acting = true;
+    G_PutView(c, 0);
+    gi.UnicastView(player, 0);
+    apply(player, modal, open);
+    FOR_LOOP(i, MAX_EXTRA_VIEWS) {
+        if (extra[i].client != c) continue;
+        G_PutView(c, (uint8_t)(i + 1));
+        gi.UnicastView(player, (int32_t)extra[i].view);
+        apply(player, modal, open);
+    }
+    G_PutView(c, saved_resident);
+    cv->acting = saved_acting;
+    gi.UnicastView(player, saved_unicast);
 }
 
 /* game_export.ClientView: the server's calls for one machine of ent's client, or that machine leaving. */
@@ -283,6 +323,7 @@ void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event) {
             G_ForgetMachine(machine);
             if (slot) extra[slot - 1].client = NULL;
             c->selection_dirty = true;
+            G_RefreshQuestPause();
             break;
         }
     }
