@@ -41,8 +41,8 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-25,Computer players,Camp mates that call when a creep is struck,P3453,,2026-12-25,2026-12-25,3453,2026-12-25,3453
 2026-12-26,Rendering,Building that changes hands or falls in the fog,P3456,,2026-12-26,2026-12-26,3456,2026-12-26,3456
 2026-12-26,Interface,Height of the menu's message boxes,P3479,,2026-12-26,2026-12-26,3479,2026-12-26,3479
-2026-12-26,Sound,Water and shore sounds of campaign maps,I3460,3460,2026-12-26,,,,
-2026-12-26,Sound,Sound of heavy rain,I3460,3460,2026-12-26,,,,
+2026-12-26,Sound,Water and shore sounds of campaign maps,I3460,3460,2026-12-26,2026-12-29,3516,2026-12-29,3516
+2026-12-26,Sound,Sound of heavy rain,I3460,3460,2026-12-26,2026-12-29,3516,2026-12-29,3516
 2026-12-26,Gameplay,Amulet of Spell Shield against a Storm Bolt,I3461,3461,2026-12-26,2026-12-27,3506,2026-12-27,3506
 2026-12-26,Gameplay,Scroll of Animate Dead beside corpses,I3461,3461,2026-12-26,2026-12-27,3506,2026-12-27,3506
 2026-12-26,Gameplay,Flag of a Hero who dies,I3461,3461,2026-12-26,2026-12-27,3506,2026-12-27,3506
@@ -56,7 +56,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-26,Interface,Frame and name of one's own row on the score screen,I3467,3467,2026-12-26,,,,
 2026-12-26,Interface,Question before a save is overwritten,I3468,3468,2026-12-26,2026-12-27,3504,2026-12-27,3504
 2026-12-26,Interface,Load Saved Game page of the main menu,I3468,3468,2026-12-26,2026-12-27,3504,2026-12-27,3504
-2026-12-26,Rendering,Beam of light on a revived Hero,I3469,3469,2026-12-26,,,,
+2026-12-26,Rendering,Beam of light on a revived Hero,I3469,3469,2026-12-26,2026-12-28,3514,2026-12-28,3514
 2026-12-26,Map scripts,"Moment of Hero, item and life events that a script causes",I3470,3470,2026-12-26,,,,
 2026-12-26,Map scripts,SetItemPosition of an item that a unit carries,I3470,3470,2026-12-26,,,,
 2026-12-26,Map scripts,Ground that SetTerrainType changes,I3471,3471,2026-12-26,,,,
