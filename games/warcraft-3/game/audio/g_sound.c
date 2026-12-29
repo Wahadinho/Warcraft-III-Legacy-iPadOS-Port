@@ -4,6 +4,7 @@
 #include "audio/ability_sound.h"
 #include "audio/sound_handle.h"
 #include "audio/script_playback.h"
+#include "audio/stacked_sound.h"
 #include "core/map_media.h"
 #include "units/script_order.h"
 
@@ -35,6 +36,7 @@ void G_ResetSoundPresentationState(void) {
     memset(sound_index_volume_valid, 0, sizeof(sound_index_volume_valid));
     memset(sound_index_length, 0, sizeof(sound_index_length));
     G_ResetScriptPlayback();
+    G_ResetStackedAmbientSounds();
 }
 
 /* GetSoundDuration answered only what SetSoundDuration wrote, 0 for a sound that never called it; 1.29.2 answers
@@ -66,6 +68,7 @@ void G_UpdateLoopVolumes(void) {
         edict_t *ent = g_edicts + i;
         if (ent->inuse) ent->s.sound_damp = ent->s.sound ? (uint8_t)(255 - lrintf(G_SoundIndexVolume(ent->s.sound) * 255)) : 0;
     }
+    G_RunStackedAmbientSounds();
 }
 
 void G_JassSoundRuntimeInit(handle_t handle) {
@@ -78,6 +81,7 @@ void G_JassSoundRuntimeInit(handle_t handle) {
     state->attached_entity = -1;
     state->attached_spawn_time = 0;
     state->has_position = false;
+    state->distance_cutoff = 0.0f;
 }
 
 void G_JassSoundMarkStarted(handle_t handle) {
@@ -394,6 +398,11 @@ bool G_SoundLabelDescriptor(cstring_t alias, string_t path, size_t path_size,
     return true;
 }
 
+float G_SoundLabelDistanceCutoff(cstring_t alias) {
+    UnitAckSounds_t const *row = G_KeyedSound(alias);
+    return row && isfinite(row->DistanceCutoff) && row->DistanceCutoff > 0.0f ? row->DistanceCutoff : 0.0f;
+}
+
 int G_SoundLabelIndex(cstring_t alias) {
     UnitAckSounds_t const *row = G_KeyedSound(alias);
     return row ? register_variant(row, 0, true) : 0;
@@ -442,7 +451,7 @@ int G_AmbientMusicIndex(cstring_t label) {
 void G_SetAmbientLoop(int index, bool play) {
     edict_t *ent = NULL;
     if (index <= 0 || index >= MAX_SOUNDS) return;
-    FILTER_EDICTS(e, e->inuse && (e->s.flags & EF_SOUND_EVERYWHERE)) { ent = e; break; }
+    FILTER_EDICTS(e, e->inuse && (e->s.flags & EF_SOUND_EVERYWHERE) && !G_IsStackedAmbientCarrier(e)) { ent = e; break; }
     if (!play) {
         if (ent && ent->s.sound == index) ent->s.sound = 0;
         return;

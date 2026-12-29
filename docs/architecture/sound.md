@@ -248,6 +248,24 @@ The game keeps a sound's rules, volume and length by its sound number, and the s
 While only the game's start cleared them, a cutscene line whose number was a unit's reply in the mission before kept that
 reply's channel, which `SetCineModeVolumeGroupsBJ` mutes: Cenarius was silent in the opening scene of Orc05.
 
+### Stacked regional and weather ambient loops
+
+Campaign rivers, lakes and shores register multiple regions on one sound handle with `RegisterStackedSound`
+(`audio/stacked_sound.c`, #3460), and enabled weather effects resolve `TerrainArt\Weather.slk`'s `AmbientSound`
+column through `UI\SoundInfo\AmbienceSounds.slk` (`AmbientSoundRain` for `RAhr`/`RAlr`/`RLhr`/`RLlr`,
+`AmbientSoundTestWind` for snow and wind rows). Measured in 1.29.2 (`tools/oww.py retail --audio` on flat probes):
+four overlapping `LakeLoop` regions stack into one loop with no additive gain (~`-48.0 dBFS`), fade in over ~1.5 s
+when the viewer's camera enters within `DistanceCutoff` (900 for `LakeLoop`/`StreamLoop`, 1000 for `AmbientSoundRain`)
+of the nearest rectangle's edge, pan toward the nearest region when 3D (`L-R = +2.33 dB` at dx = `-600`, `+4.54 dB` at
+dx = `-1200`), stay centered with no distance attenuation for non-`WANT3D` weather sounds (`AmbientSoundRain` at
+`-53.1 dBFS`), and fade out over ~1.0 s when leaving cutoff, unregistering, or disabling weather.
+
+Each distinct active sound index owns one model-less carrier edict. `G_RunStackedAmbientSounds` advances every viewing
+machine's fade envelope once per server frame; `G_CustomizeStackedAmbient` writes each viewer's `sound`, `sound_damp`,
+`origin2`, and `EF_SOUND_EVERYWHERE` flag read-only during snapshot customization, reusing the existing snapshot loop
+wire path with no protocol change. Registered stacked regions are saved beside `level.weather_effects`; carrier edicts
+are derived and omitted from saves.
+
 Positioned ambient loops use lateral displacement along the listener's right vector for stereo balance.
 Normalizing by the source distance made a loop just off center completely silent in the opposite ear.
 The fitted pan fraction is lateral displacement divided by 4800 world units. This is a symmetric fit to

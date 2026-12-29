@@ -16,4 +16,7 @@ bool G_JassSoundIsPlaying(handle_t sound);
 /* Ordinary SetSoundVolume levels use their measured script gain. Catalog rows use their own authored gains. */
 float G_JassSoundGainForVolume(int32_t volume);
 
+/* DistanceCutoff of a keyed sound catalog row, or 0 when the row is absent or sets none. */
+float G_SoundLabelDistanceCutoff(cstring_t alias);
+
 #endif

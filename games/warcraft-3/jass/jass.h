@@ -74,6 +74,7 @@ typedef struct {
     uint32_t attached_spawn_time;
     bool has_position;
     bool ambient; /* CreateMIDISound: StartSound and StopSound drive the map's ambient loop entity (g_sound.c) */
+    float distance_cutoff; /* SetSoundDistanceCutoff or the label row's DistanceCutoff; 0 uses default cutoff */
     PATHSTR creationLabel; /* CreateSoundFromLabel catalog key, stable across sound-index registry rebuilds. */
 } gsound_t;
 

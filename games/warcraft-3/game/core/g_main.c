@@ -46,6 +46,7 @@
 #include "session/g_player_quit.h"
 #include "core/g_strings.h"
 #include "audio/script_playback.h"
+#include "audio/stacked_sound.h"
 #include "script/texttag.h"
 #include "script/region_walk.h"
 #include "script/handle_ids.h"
@@ -1311,6 +1312,7 @@ static void G_ShutdownGame(void) {
     }
     G_PoolsReportPeaks();
     G_ResetSelectionSoundState();
+    G_ResetSoundPresentationState();
     G_CommandErrorReset();
     G_PreloadReset();
     UI_ResetHud();
@@ -2681,7 +2683,7 @@ bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     entityState_t state;
     if (!ent) return false;
     /* The map's ambience and a remembered building's dot come from off screen too: scenery must not crowd them out. */
-    if ((ent->s.flags & EF_SOUND_EVERYWHERE) || G_IsRecalled(player, ent)) return true;
+    if ((ent->s.flags & EF_SOUND_EVERYWHERE) || G_IsStackedAmbientCarrier(ent) || G_IsRecalled(player, ent)) return true;
     state = ent->s;
     if ((state.renderfx & RF_HIDDEN) && S_UnitUsesInvisibilityRenderFlag(ent) &&
         !S_UnitIsInvisibleToPlayer(ent, player))
@@ -2710,6 +2712,7 @@ cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size) {
  * that did not select this entity while leaving world sounds unchanged. */
 static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t *state) {
     gameClient_t const *viewer = G_GetPlayerClientByNumber(player);
+    G_CustomizeStackedAmbient(viewer, ent, state);
     if (state->sound) G_VolumeGroupLoop(viewer, state);
     state->flags &= ~EF_SELECTION_CIRCLE_ON_WATER;
     G_CustomizeGhostDraw(player, ent, state);

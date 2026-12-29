@@ -498,13 +498,26 @@ An untinted non-fading entity without an invisibility or Shadow Meld candidate
 skips the expensive player-specific FoW and detector checks entirely. This
 change does not alter the datagram wire format, protocol version, or save state.
 
+## Ambient Sound
+
+Enabled weather effects play the `AmbienceSounds.slk` row named by `Weather.slk`'s
+`AmbientSound` column (`AmbientSoundRain` for `RAhr`/`RAlr`/`RLhr`/`RLlr`,
+`AmbientSoundTestWind` for snow and wind rows; `-` plays nothing). The game module
+(`games/warcraft-3/game/audio/stacked_sound.c`, #3460) reads `TerrainArt\Weather.slk`
+and drives one shared ambient carrier per distinct sound index alongside
+`RegisterStackedSound` regions: a viewer within the row's `DistanceCutoff` of the
+nearest enabled weather rectangle's edge fades in over ~1.5 s (unpositioned on
+`S_BUS_AMBIENT` when the row omits `WANT3D`, matching 1.29.2's `-53.1 dBFS` centered
+`RAhr` capture) and fades out over ~1.0 s when panning beyond `DistanceCutoff` or
+when `EnableWeatherEffect(..., false)` / `RemoveWeatherEffect` disables it. Because
+`level.weather_effects` already persists in saves, weather ambient sound resumes
+automatically after load.
+
 ## Deliberate Gaps
 
 The initial renderer intentionally does **not** guess behavior that was not
 confirmed strongly enough:
 
-- `AmbientSound` is parsed but weather ambient audio is not yet wired through
-  `AmbienceSounds.slk`;
 - the camera-local window and a frustum test of each cell stand in for
   retail's untraced per-cell visibility flag;
   the exact retail camera footprint and weather-rectangle edge behavior are not

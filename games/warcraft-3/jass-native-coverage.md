@@ -169,7 +169,8 @@ ledger. The effect module now has functional independent handles for
 `AddSpecialEffect*`, `AddSpellEffect*`, and `DestroyEffect`. The three weather
 effect callbacks now consume their arguments and own stable map-lifetime handles,
 so they are no longer placeholders; weather presentation remains partial where
-`Weather.slk` ambient sound/fog details are not yet implemented; weather variation, latitude,
+`Weather.slk` fog details are not yet implemented; `Weather.slk` `AmbientSound`
+loops play through `audio/stacked_sound.c`, and weather variation, latitude,
 head/tail composition, and authored head/tail UV curves are handled by the renderer. Target effects
 currently implement only the `overhead` attachment specially, and `LIGHTNING` spell effects remain
 unsupported, so those paths are partial rather than proof of full retail
