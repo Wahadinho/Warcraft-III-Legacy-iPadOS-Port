@@ -25,7 +25,7 @@ BUILD_DIR ?= build/ipad
 SDK ?= iphoneos
 ARCH ?= $(if $(filter iphoneos,$(SDK)),arm64,$(shell uname -m))
 IOS_MIN ?= 16.0
-BUNDLE_ID ?= com.openwarcraft3.warcraft3
+BUNDLE_ID ?= www.vrkutak.com.wc3legacy
 TEAM ?=
 PROFILE ?=
 DEVICE ?=
@@ -66,7 +66,7 @@ SDL_MARKER := $(SDL_BUILD)/built-by-make
 # WC3_FDF_CFLAGS scope (game/menu/app only: jass's own lexer defines
 # eat_token, which an implementation TU would redefine as static).
 BASE_INCLUDES := -I. -Ishared -Ishared/types -I"$(SDL_PREFIX)/include"
-BASE_FLAGS := -isysroot "$(SDK_PATH)" -arch $(ARCH) $(MIN_FLAG) -O2 -g \
+BASE_FLAGS := -isysroot "$(SDK_PATH)" -arch $(ARCH) $(MIN_FLAG) -O3 -g \
 	-Wall -Wmisleading-indentation -fno-common \
 	-DGLES_SILENCE_DEPRECATION -MMD -MP $(BASE_INCLUDES)
 WC3_INCLUDES := -Icommon -Iclient -Iserver -Irenderer -Isound \
@@ -74,7 +74,7 @@ WC3_INCLUDES := -Icommon -Iclient -Iserver -Irenderer -Isound \
 	-Igames/warcraft-3/game/api -Igames/warcraft-3/game/skills \
 	-Igames/warcraft-3/jass -Igames/warcraft-3/sheet -Igames/warcraft-3/menu
 WC3_FLAGS := $(BASE_FLAGS) $(WC3_INCLUDES) \
-	-DWC3 -DUSE_FOGOFWAR -DBZ_GAME='"warcraft-3"' -DBZ_GL_ES3 -DLUA_USE_IOS
+	-DWC3 -DUSE_FOGOFWAR -DBZ_GAME='"warcraft-3"' -DBZ_GL_ES3 -DLUA_USE_IOS -DBZ_MUSIC_MP3
 FDF_FLAGS := -DSTB_FDF_IMPLEMENTATION -DSTB_FDF_GLOBALS
 
 # SDL's static archive references iOS system frameworks; whoever links SDL
@@ -104,7 +104,7 @@ APP_SRCS := $(shell find client server common sound -name '*.c' ! -name 'sv_rout
 FRAMEWORKS := shared jass sheet renderer game menu
 FW_BINS := $(foreach fw,$(FRAMEWORKS),$(FW_DIR)/$(fw).framework/$(fw))
 
-.PHONY: app run deploy mac sdl settings frameworks
+.PHONY: app run deploy ipa mac sdl settings frameworks
 
 settings:
 	@mkdir -p "$(APP_ROOT)" "$(FW_DIR)"
@@ -159,7 +159,7 @@ $(eval $(call unity_tu,unity_app,$(APP_SRCS),))
 FW_DEPS = $(SDL_MARKER) $(APP_ROOT)/settings packaging/ipad/build.mk
 
 # -install_name @rpath/<fw>.framework/<fw>; siblings resolve via @loader_path/...
-FW_LINK_BASE = -isysroot "$(SDK_PATH)" -arch $(ARCH) $(MIN_FLAG) -dynamiclib \
+FW_LINK_BASE = -isysroot "$(SDK_PATH)" -arch $(ARCH) $(MIN_FLAG) -dynamiclib -Wl,-undefined,dynamic_lookup \
 	-Wl,-install_name,@rpath/$(notdir $(@D))/$(notdir $@) -Wl,-rpath,@loader_path/..
 
 # Unity objects are real targets so the -MMD depfiles (which name the .o)
@@ -208,13 +208,20 @@ $(APP_ROOT)/app.o: $(BUILD_ROOT)/unity_app.c $(FW_DEPS)
 	$(COMPILER) $(WC3_FLAGS) $(FDF_FLAGS) -DBZ_CLIENT_WORLD \
 		-c "$(BUILD_ROOT)/unity_app.c" -o "$@"
 
-$(BINARY): $(APP_ROOT)/app.o frameworks
+# The UIKit launcher (edition split-screen, settings panel, MPQ import)
+# shown before the engine starts; Objective-C, linked into the app only.
+$(APP_ROOT)/launcher.o: packaging/ipad/launcher/OWWLauncher.m packaging/ipad/launcher/OWWLauncher.h $(FW_DEPS)
+	@mkdir -p "$(@D)"
+	$(COMPILER) -isysroot "$(SDK_PATH)" -arch $(ARCH) $(MIN_FLAG) -O3 -fobjc-arc \
+		-c packaging/ipad/launcher/OWWLauncher.m -o "$@"
+
+$(BINARY): $(APP_ROOT)/app.o $(APP_ROOT)/launcher.o frameworks
 	$(COMPILER) -isysroot "$(SDK_PATH)" -arch $(ARCH) $(MIN_FLAG) \
-		"$(APP_ROOT)/app.o" "$(SDL_MAIN_LIB)" \
+		"$(APP_ROOT)/app.o" "$(APP_ROOT)/launcher.o" "$(SDL_MAIN_LIB)" \
 		-F"$(FW_DIR)" -framework shared -framework sheet -framework jass \
 		-framework game -framework renderer -framework menu \
-		-Wl,-rpath,@executable_path/Frameworks \
-		-lz -lm $(SDL_SYSTEM_LIBS) -o "$@"
+		-Wl,-rpath,@executable_path/Frameworks -Wl,-export_dynamic \
+		-lz -lm $(SDL_SYSTEM_LIBS) -framework CoreImage -framework UniformTypeIdentifiers -o "$@"
 
 app: $(BINARY)
 	python3 tools/ipad/bundle.py --root "$(CURDIR)" --target "$(BUNDLE)" \
@@ -250,6 +257,21 @@ deploy: app
 	python3 tools/ipad/sign.py "$(BUNDLE)" $(if $(TEAM),--team "$(TEAM)") $(if $(PROFILE),--profile "$(PROFILE)") && \
 	xcrun devicectl device install app --device "$$device" "$(BUNDLE)" && \
 	xcrun devicectl device process launch --device "$$device" --terminate-existing "$(BUNDLE_ID)"
+
+# Unsigned (ad-hoc signed) IPA for sideloading tools such as AltStore or
+# SideStore, which re-sign it with the installer's own Apple ID. This is
+# the artifact a release can ship; it carries no developer identity and
+# no provisioning profile.
+ipa: app
+	@test "$(SDK)" = iphoneos -a "$(ARCH)" = arm64 || { echo 'IPA requires SDK=iphoneos ARCH=arm64'; exit 1; }
+	rm -rf "$(abspath $(BUILD_DIR))/Payload" "$(abspath $(BUILD_DIR))/Warcraft_III_Legacy_iPadOS_v.0.3.0.ipa"
+	mkdir -p "$(abspath $(BUILD_DIR))/Payload"
+	cp -R "$(BUNDLE)" "$(abspath $(BUILD_DIR))/Payload/Warcraft3.app"
+	rm -f "$(abspath $(BUILD_DIR))/Payload/Warcraft3.app/embedded.mobileprovision"
+	python3 tools/ipad/sign.py --adhoc "$(abspath $(BUILD_DIR))/Payload/Warcraft3.app"
+	cd "$(abspath $(BUILD_DIR))" && zip -qry Warcraft_III_Legacy_iPadOS_v.0.3.0.ipa Payload
+	rm -rf "$(abspath $(BUILD_DIR))/Payload"
+	@echo "Unsigned IPA: $(abspath $(BUILD_DIR))/Warcraft_III_Legacy_iPadOS_v.0.3.0.ipa"
 
 mac: app
 	@test "$(SDK)" = iphoneos -a "$(ARCH)" = arm64 || { echo 'Mac launch requires SDK=iphoneos ARCH=arm64'; exit 1; }

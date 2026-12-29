@@ -323,7 +323,14 @@ bool R_PostComposite(postComposite_t const *in) {
         if (!last && !R_PostTarget(target, sizes[i], tr.hdr)) return false;
         R_Call(glBindFramebuffer, GL_FRAMEBUFFER, last ? in->drawable : target->fbo);
         R_Call(glViewport, 0, 0, sizes[i].width, sizes[i].height);
-        if (last) R_SetupScissor(&in->clip);
+        if (last) {
+#if defined(__IPHONEOS__)
+            R_Call(glDisable, GL_SCISSOR_TEST);
+            R_Call(glViewport, 0, 0, in->native.width, in->native.height);
+#else
+            R_SetupScissor(&in->clip);
+#endif
+        }
         else R_Call(glDisable, GL_SCISSOR_TEST);
         R_PostDraw(progs[pass[i]], src, size);
         if (!last) src = target->tex, size = sizes[i];
@@ -333,6 +340,10 @@ bool R_PostComposite(postComposite_t const *in) {
 
 /* r_gamma over the finished frame: the drawable is copied out and drawn back through the gamma curve. */
 void R_PostGamma(GLuint drawable, size2_t size) {
+#if defined(__IPHONEOS__)
+    (void)drawable; (void)size;
+    return; /* blit out of the iOS drawable blacks the frame */
+#endif
     float const gamma = ri.CvarString ? (float)atof(ri.CvarString("r_gamma", "1")) : 1.0f;
     if (fabsf(gamma - 1.0f) < 0.005f || !size.width || !size.height || !R_PostLoad()) return;
     if (!R_PostTarget(&post.frame, size, false)) return;

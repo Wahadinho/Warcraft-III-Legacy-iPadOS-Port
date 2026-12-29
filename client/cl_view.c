@@ -397,6 +397,17 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     if (ef & EF_FRAME_CLOCK) rf |= RF_FRAME_CLOCK;
     if (ef & EF_ADDITIVE) rf |= RF_ADDITIVE;
     if (ef & EF_NO_BOUNDARY_TINT) rf |= RF_NO_BOUNDARY_TINT;
+    /* Selection ring follows the local selection exactly: the server's
+     * RF_SELECTED lags a deselect and is set only once per selection,
+     * which made rings flicker, linger, then vanish on reselect. */
+    {
+        bool selected = false;
+        FOR_LOOP(i, cl.selection.num_selected)
+            if (cl.selection.entity_nums[i] == ent->current.number)
+                selected = true;
+        if (selected) rf |= RF_SELECTED;
+        else rf &= ~RF_SELECTED;
+    }
     re->flags = rf;
     if (debug_entities && (ef & EF_MDX_EMISSION_PAUSED) && ent->current.number < MAX_CLIENT_ENTITIES) {
         int *last = &debug_paused_building_time[ent->current.number];
@@ -1011,7 +1022,9 @@ void V_RenderView(void) {
 //    re.DrawPic(tex1, 0, 0);
 //    re.DrawPic(tex2, 512, 0);
 
-    if (cl.selection.in_progress) {
+    /* No selection rectangle while a building ghost is being dragged
+     * into place; the drag is placement, not selection. */
+    if (cl.selection.in_progress && !cl.cursorEntity) {
         re.DrawSelectionRect(&cl.selection.rect, (color32_t){0,255,0,255});
     }
 }

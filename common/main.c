@@ -9,6 +9,12 @@
 #include "test.h" /* Test_SetStop: a +test run ends with its parent too */
 
 #include <SDL2/SDL.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR
+#include "../packaging/ipad/launcher/OWWLauncher.h"
+#endif
+#endif
 #ifdef __ANDROID__
 #include <SDL2/SDL_system.h>
 #endif
@@ -778,16 +784,16 @@ int main(int argc, string_t argv[]) {
         data_dir = Cvar_String("data", "");
         fprintf(stderr, "iOS data directory: %s\n", data_dir);
     }
-    if (data_dir && *data_dir && !Sys_iOSHasWarcraftArchive(data_dir)) {
-        fprintf(stderr, "No war3.mpq in %s\n", data_dir);
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-                                 "Warcraft III data not found",
-                                 "Copy War3.mpq and War3Local.mpq (plus War3x.mpq and "
-                                 "War3xLocal.mpq for The Frozen Throne) into "
-                                 "On My iPad > OpenWarcraft3 using the Files app or "
-                                 "Finder, then relaunch OpenWarcraft3.",
-                                 NULL);
-        return 1;
+    /* The iPad launcher: edition split-screen, settings panel and MPQ
+     * import, shown before the engine starts (packaging/ipad/launcher).
+     * It also replaces the old data-not-found exit: with no archives yet
+     * it opens on the import panel instead of quitting. */
+    {
+        int edition_tft = 0;
+        if (!OWW_iOSLauncherRun(data_dir, &edition_tft)) return 1;
+        Cvar_Set("fs_expansion", edition_tft ? "1" : "0");
+        if (getenv("OWW_PERF_LOG")) Cvar_Set("scr_showfps", "3");
+        fprintf(stderr, "iOS launcher edition: %s\n", edition_tft ? "The Frozen Throne" : "Reign of Chaos");
     }
 #endif
 #ifdef _WIN32
