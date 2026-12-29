@@ -85,17 +85,20 @@ class ReleaseMerge(unittest.TestCase):
         for gate in ("branches: [dev]", "types: [closed]", "github.event.pull_request.merged",
                      "github.event.pull_request.head.repo.full_name == github.repository",
                      "startsWith(github.head_ref, 'release/')", "gh api graphql --paginate --slurp",
-                     "make test-site", "release_checks: true", "test-windows", "test-macos"):
+                     "make test-site", "release_checks: true", "test-windows"):
             self.assertIn(gate, candidate)
-        for job in ("candidate", "quality", "linux", "windows", "macos", "android", "portmaster"):
+        for job in ("candidate", "quality", "linux", "windows", "android", "portmaster"):
             self.assertIn(f"needs.{job}.result == 'success'", publish)
         self.assertLess(publish.index("Promote tested commit"), publish.index("gh workflow run docs.yml --ref main"))
+        self.assertLess(publish.index("Promote tested commit"), publish.index('gh workflow run macs.yml --ref main -f tag="$TAG"'))
         self.assertLess(publish.index("SHA256SUMS.txt"), publish.index("Promote tested commit"))
+        macs = (ROOT / ".github/workflows/macs.yml").read_text(encoding="utf-8")
+        self.assertIn("test-macos", macs)
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("needs: [changes, scripts, lint, docs, browser, test, sanitizers]", ci)
         self.assertIn('all(. == "success")', ci)
         self.assertIn("inputs.release_checks && 'release' || github.event_name", ci)
-        for job in ("release-linux", "windows", "macos", "android", "portmaster"):
+        for job in ("release-linux", "windows", "android", "portmaster"):
             self.assertIn("&& !inputs.release_checks", ci.split(f"\n  {job}:")[1].split("    runs-on:")[0])
 
 
