@@ -7,7 +7,7 @@ real-time shadows. Bring your own Warcraft III Legacy 1.29.2 files and
 import them in the launcher.
 
 **[iPad port documentation](packaging/ipad/IPAD-PORT.md)** ·
-[Releases](https://github.com/Wahadinho/open-work-work/releases)
+[Releases](https://github.com/Wahadinho/Warcraft-III-Legacy-iPadOS-Port/releases)
 
 ---
 
