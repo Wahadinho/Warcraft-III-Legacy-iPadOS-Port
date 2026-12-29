@@ -1,16 +1,3 @@
-# Warcraft III: Legacy for iPadOS
-
-A native iPad port of Open Work Work with a split-screen launcher, full touch
-controls (one-tap orders, box select, pinch zoom, control groups I-VI),
-LAN multiplayer and render scale for 60 FPS with enhanced lighting and
-real-time shadows. Bring your own Warcraft III Legacy 1.29.2 files and
-import them in the launcher.
-
-**[iPad port documentation](packaging/ipad/IPAD-PORT.md)** ·
-[Releases](https://github.com/Wahadinho/open-work-work/releases)
-
----
-
 # Open Work Work
 
 Warcraft III, Reign of Chaos and The Frozen Throne, on an open-source engine. It runs on Linux, Windows, macOS

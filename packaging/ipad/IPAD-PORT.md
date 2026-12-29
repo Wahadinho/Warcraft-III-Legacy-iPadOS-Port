@@ -1,4 +1,4 @@
-# Warcraft III: Legacy for iPadOS
+# Open Work Work on iPad
 
 A native iPad port of [Open Work Work](https://github.com/saschb2b/open-work-work),
 the open-source Warcraft III engine reimplementation targeting Legacy 1.29.2.
@@ -41,7 +41,7 @@ You must own Warcraft III and supply your own game files.
 
 ## Install
 
-1. Download `Warcraft_III_Legacy_iPadOS_v.0.3.0.ipa` from Releases.
+1. Download the iPad IPA from Releases.
 2. Install it with AltStore/SideStore (it is unsigned/ad-hoc signed and
    gets re-signed with your Apple ID).
 3. Open the app, tap the gear in the launcher, and import your game files.
@@ -75,4 +75,3 @@ is picked up if present on the build machine and is never committed.
 ## Credits
 
 - Open Work Work by saschb2b and contributors (MIT)
-- iPad port, launcher and touch controls by Wahadinho

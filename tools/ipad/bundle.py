@@ -90,7 +90,7 @@ def main():
         'CFBundleIdentifier': args.bundle_id,
         'CFBundleExecutable': 'warcraft3',
         'CFBundleName': 'warcraft3',
-        'CFBundleDisplayName': 'Warcraft III: Legacy',
+        'CFBundleDisplayName': 'OpenWarcraft3',
         'CFBundleDevelopmentRegion': 'en',
         'CFBundleInfoDictionaryVersion': '6.0',
         'CFBundlePackageType': 'APPL',

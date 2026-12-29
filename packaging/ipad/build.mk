@@ -25,7 +25,7 @@ BUILD_DIR ?= build/ipad
 SDK ?= iphoneos
 ARCH ?= $(if $(filter iphoneos,$(SDK)),arm64,$(shell uname -m))
 IOS_MIN ?= 16.0
-BUNDLE_ID ?= www.vrkutak.com.wc3legacy
+BUNDLE_ID ?= com.openwarcraft3.warcraft3
 TEAM ?=
 PROFILE ?=
 DEVICE ?=
@@ -264,14 +264,14 @@ deploy: app
 # no provisioning profile.
 ipa: app
 	@test "$(SDK)" = iphoneos -a "$(ARCH)" = arm64 || { echo 'IPA requires SDK=iphoneos ARCH=arm64'; exit 1; }
-	rm -rf "$(abspath $(BUILD_DIR))/Payload" "$(abspath $(BUILD_DIR))/Warcraft_III_Legacy_iPadOS_v.0.3.0.ipa"
+	rm -rf "$(abspath $(BUILD_DIR))/Payload" "$(abspath $(BUILD_DIR))/Open-Work-Work-iPad.ipa"
 	mkdir -p "$(abspath $(BUILD_DIR))/Payload"
 	cp -R "$(BUNDLE)" "$(abspath $(BUILD_DIR))/Payload/Warcraft3.app"
 	rm -f "$(abspath $(BUILD_DIR))/Payload/Warcraft3.app/embedded.mobileprovision"
 	python3 tools/ipad/sign.py --adhoc "$(abspath $(BUILD_DIR))/Payload/Warcraft3.app"
-	cd "$(abspath $(BUILD_DIR))" && zip -qry Warcraft_III_Legacy_iPadOS_v.0.3.0.ipa Payload
+	cd "$(abspath $(BUILD_DIR))" && zip -qry Open-Work-Work-iPad.ipa Payload
 	rm -rf "$(abspath $(BUILD_DIR))/Payload"
-	@echo "Unsigned IPA: $(abspath $(BUILD_DIR))/Warcraft_III_Legacy_iPadOS_v.0.3.0.ipa"
+	@echo "Unsigned IPA: $(abspath $(BUILD_DIR))/Open-Work-Work-iPad.ipa"
 
 mac: app
 	@test "$(SDK)" = iphoneos -a "$(ARCH)" = arm64 || { echo 'Mac launch requires SDK=iphoneos ARCH=arm64'; exit 1; }
