@@ -7,6 +7,25 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.24.2 (2026-12-29)
+
+Campaign rivers, lakes, shores, and rain play their ambient sound, revived Heroes return in a beam of light, and shallow water on ramps blends cleanly into the bank. Cutscene voices keep playing across missions, co-op menus stay on the player's own screen, and new workers mine rallied Gold Mines. This version plays together with 0.24.0 and 0.24.1 in LAN and Internet games, while saved games from older versions no longer open (campaign caches still work).
+
+### Highlights
+
+- **Shallow water on ramps no longer has a hard, dark edge.** The oases of the second Orc mission lay in a dark square. Their water now fades out at the rim, and so do pools and fords in other missions whose banks are ramps.
+- **Revived Heroes return in their race's beam of light, with sound and a minimap ring.** Whether revived at an Altar or by a map trigger, a returning Hero now plays its race's beam of light, its Ready voice line, and a green ring on the minimap.
+- **Rivers, lakes, shores, and rain play their ambient sound in campaigns and custom maps.** Flowing water and regional rain or snow now fade in as your camera approaches, pan gently toward nearby rivers and lakes, fade out as you move away, and stay active after loading a saved game.
+- **Characters no longer lose their voice in a cutscene after another mission.** Cenarius spoke without a sound at the start of the fifth Orc mission when you came from the mission before.
+
+### LAN, internet and replays
+
+- **Opening a menu in a co-op campaign no longer darkens the other player's screen.** Each machine now keeps its own menu dimming, Formation Movement toggle, and Creep Display toggle across rejoins and mission changes.
+
+### Units, combat and sight
+
+- **New workers mine the Gold Mine their town hall is rallied to.** They used to walk to the mine and stand there.
+
 ## 0.24.1 (2026-12-28)
 
 A finished campaign leads on to the next one, and Quit Campaign goes back to the missions. This version plays together with 0.24.0, and your saved games and replays still open. If the host of a LAN game leaves, only a player with the same version can take over.
