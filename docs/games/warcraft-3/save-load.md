@@ -256,6 +256,13 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 358 (browser 218) saves the stacked ambient sound regions registered with `RegisterStackedSound`
+(`audio/stacked_sound.c`, #3460) and adds `gsound_t.distance_cutoff` so `SetSoundDistanceCutoff` and sound-label
+`DistanceCutoff` values survive saves. Carrier edicts for stacked and weather ambient loops are excluded from the
+saved edict stream and rebuilt on the next frame from the saved regions and `level.weather_effects`. Regressions:
+`wc3_stacked_ambient_sound.stacked_regions_survive_save_and_load`,
+`wc3_stacked_ambient_sound.weather_ambient_sound_stacks_fades_and_survives_save`.
+
 Version 357 (browser 217) keeps a shop's script-added stock (`stock_t.added_items`, `stock_t.added_units`) separate from
 its own `Sellitems`/`Makeitems`/`Sellunits` (`units/g_stock.c`, #3498), and drops the unused `destructable_t.loot_processed`
 flag (#3497). Regressions: `wc3_save.round_trip_shop_stock_and_slots`,

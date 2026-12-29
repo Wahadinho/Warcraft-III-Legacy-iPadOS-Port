@@ -1,5 +1,6 @@
 #include "audio/sound_handle.h"
 #include "audio/script_playback.h"
+#include "audio/stacked_sound.h"
 #include "audio/ability_sound.h"
 
 extern player_t *currentplayer;
@@ -56,6 +57,8 @@ uint32_t CreateSoundFilenameWithLabel(jass_t *j) {
     if (G_SoundLabelDescriptor(SLKEntryName, NULL, 0, NULL, &volume)) {
         G_JassSoundSetVolume(sound, volume);
         G_SoundIndexTakeLabel(sound->soundIndex, SLKEntryName);
+        float const cutoff = G_SoundLabelDistanceCutoff(SLKEntryName);
+        if (cutoff > 0.0f) sound->distance_cutoff = cutoff;
     }
     return 1;
 }
@@ -83,6 +86,7 @@ uint32_t CreateSoundFromLabel(jass_t *j) {
     G_JassSoundRuntimeInit(sound);
     G_InitScriptLabelPitch(j, sound);
     G_JassSoundSetVolume(sound, volume);
+    sound->distance_cutoff = G_SoundLabelDistanceCutoff(soundLabel);
     return 1;
 }
 /* Blizzard.j's map ambience: SetAmbientDaySound/SetAmbientNightSound create these from AmbientMusic.slk labels and
@@ -114,12 +118,15 @@ uint32_t SetSoundParamsFromLabel(jass_t *j) {
             sound->soundIndex = GI_SoundIndex(&gi, sound->fileName);
         G_JassSoundSetVolume(sound, volume);
         G_SoundIndexTakeLabel(sound->soundIndex, soundLabel);
+        float const cutoff = G_SoundLabelDistanceCutoff(soundLabel);
+        if (cutoff > 0.0f) sound->distance_cutoff = cutoff;
     }
     return 0;
 }
 uint32_t SetSoundDistanceCutoff(jass_t *j) {
-    //handle_t soundHandle = jass_checkhandle(j, 1, "sound");
-    //float cutoff = jass_checknumber(j, 2);
+    gsound_t *sound = jass_checkhandle(j, 1, "sound");
+    float const cutoff = jass_checknumber(j, 2);
+    if (sound && isfinite(cutoff)) sound->distance_cutoff = cutoff > 0.0f ? cutoff : 0.0f;
     return 0;
 }
 uint32_t SetSoundChannel(jass_t *j) {
@@ -313,16 +320,18 @@ uint32_t GetSoundIsLoading(jass_t *j) {
     return jass_pushboolean(j, 0);
 }
 uint32_t RegisterStackedSound(jass_t *j) {
-    //handle_t soundHandle = jass_checkhandle(j, 1, "sound");
-    //bool byPosition = jass_checkboolean(j, 2);
-    //float rectwidth = jass_checknumber(j, 3);
-    //float rectheight = jass_checknumber(j, 4);
+    gsound_t *soundHandle = jass_checkhandle(j, 1, "sound");
+    bool const byPosition = jass_checkboolean(j, 2);
+    float const rectwidth = jass_checknumber(j, 3);
+    float const rectheight = jass_checknumber(j, 4);
+    G_RegisterStackedSound(soundHandle, byPosition, rectwidth, rectheight);
     return 0;
 }
 uint32_t UnregisterStackedSound(jass_t *j) {
-    //handle_t soundHandle = jass_checkhandle(j, 1, "sound");
-    //bool byPosition = jass_checkboolean(j, 2);
-    //float rectwidth = jass_checknumber(j, 3);
-    //float rectheight = jass_checknumber(j, 4);
+    gsound_t *soundHandle = jass_checkhandle(j, 1, "sound");
+    bool const byPosition = jass_checkboolean(j, 2);
+    float const rectwidth = jass_checknumber(j, 3);
+    float const rectheight = jass_checknumber(j, 4);
+    G_UnregisterStackedSound(soundHandle, byPosition, rectwidth, rectheight);
     return 0;
 }

@@ -14,6 +14,7 @@
  * recovered from retail.
  */
 #include "g_minimap_markers.h"
+#include "audio/stacked_sound.h"
 #include "core/machine.h"
 #include "world/effect_sight.h"
 #include "units/creep_camp.h"
@@ -106,7 +107,7 @@ bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out) {
 bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
     mmMarker_t const *marker = mm_marker(ent);
     if (ent && ent->vision && (G_IsRecalled(player, ent) || G_IsLeftPicture(ent))) return G_ShowsLastLook(player, ent);
-    if (ent && (ent->s.flags & EF_SOUND_EVERYWHERE)) return true; /* the map's ambience (G_SetAmbientLoop) */
+    if (ent && ((ent->s.flags & EF_SOUND_EVERYWHERE) || G_IsStackedAmbientCarrier(ent))) return true; /* map/stacked ambience */
     if (ent && (ent->unit_flags & UNIT_FLAG_SPECIAL_EFFECT)) return G_EffectInSnapshot(player, ent);
     /* An entity rally's flag stands on its target, and its RF_NO_FOGOFWAR showed its owner a rallied enemy walking
      * through fog and invisibility (#2200, docs/architecture/fog-leaks.md): it is sent while the target is. */

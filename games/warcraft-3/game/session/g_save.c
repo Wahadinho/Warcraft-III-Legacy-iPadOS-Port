@@ -1,4 +1,5 @@
 #include "g_save.h"
+#include "audio/stacked_sound.h"
 #include "ai/bot_save.h"
 #include "core/g_timer.h"
 #include "hud/chat_lines.h"
@@ -348,7 +349,8 @@ static uint32_t const save_magic = MAKEFOURCC('W', '3', 'S', 'V');
 /* Browser version 214 has what a script points a part of a unit's model at (native 354). */
 /* Browser version 215 has the buildings each player remembers in the fog (native 355). */
 /* Browser version 216 writes a long record without its zeros (native 356). */
-static uint32_t const save_version = 217;
+/* Browser version 218 saves stacked ambient sound regions and gsound_t.distance_cutoff (native 358). */
+static uint32_t const save_version = 218;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -646,7 +648,8 @@ static uint32_t const save_version = 217;
 /* Version 354 adds the lookAt_t pool and entityState_t.look_part and look_offset, and moves event in it (#2935). */
 /* Version 355 adds the lastSeen_t pool and visibility_t.recalled: the buildings each player remembers (#3249). */
 /* Version 356 writes a record of 64 bytes and more without its zeros (session/save_bytes.c, #2968). */
-static uint32_t const save_version = 357;
+/* Version 358 saves RegisterStackedSound regions and gsound_t.distance_cutoff (#3460). */
+static uint32_t const save_version = 358;
 
 #endif
 
@@ -3202,6 +3205,7 @@ static bool WriteGameFile(cstring_t filename, bool lasting) {
     if (!WriteBlight(f)) { fprintf(stderr, "WC3 SaveGame: failed at blight state\n"); goto done; }
     if (!WriteTerrainPaths(f)) { fprintf(stderr, "WC3 SaveGame: failed at terrain pathing edits\n"); goto done; }
     if (!G_WriteScriptImages(f)) { fprintf(stderr, "WC3 SaveGame: failed at images on the ground\n"); goto done; }
+    if (!G_WriteStackedSounds(f)) { fprintf(stderr, "WC3 SaveGame: failed at stacked sounds\n"); goto done; }
     if (!WriteFow(f)) { fprintf(stderr, "WC3 SaveGame: failed at FOW exploration state\n"); goto done; }
     if (!WriteCampMemory(f)) { fprintf(stderr, "WC3 SaveGame: failed at remembered creep camps\n"); goto done; }
     if (!G_WriteIssuedOrders(f, globals.num_edicts)) { fprintf(stderr, "WC3 SaveGame: failed at issued orders\n"); goto done; }
@@ -3212,7 +3216,8 @@ static bool WriteGameFile(cstring_t filename, bool lasting) {
     FOR_LOOP(i, globals.num_edicts) {
         /* Minimap markers are derived from the units each frame: the save stores the slot as free and the first
          * frame after the load builds them again. Remembered camp discs went into WriteCampMemory instead. */
-        bool used = g_edicts[i].inuse && G_MinimapMarkerContact(g_edicts + i) == WC3_MINIMAP_CONTACT_NONE;
+        bool used = g_edicts[i].inuse && G_MinimapMarkerContact(g_edicts + i) == WC3_MINIMAP_CONTACT_NONE &&
+            !G_IsStackedAmbientCarrier(g_edicts + i);
         if (!SaveBytes(f, &used, sizeof(used))) { fprintf(stderr, "WC3 SaveGame: failed at edict %d inuse\n", i); goto done; }
         if (used && !SaveBytes(f, &i, sizeof(i))) { fprintf(stderr, "WC3 SaveGame: failed at edict %d index\n", i); goto done; }
         if (used && !WriteEdict(f, g_edicts + i)) {
@@ -3374,6 +3379,7 @@ bool ReadGame(cstring_t filename) {
         fprintf(stderr, "WC3 LoadGame: failed at terrain pathing edits\n"); fclose(f); return false;
     }
     if (!G_ReadScriptImages(f)) { fprintf(stderr, "WC3 LoadGame: failed at images on the ground\n"); fclose(f); return false; }
+    if (!G_ReadStackedSounds(f)) { fprintf(stderr, "WC3 LoadGame: failed at stacked sounds\n"); fclose(f); return false; }
     if (!ReadFow(f)) {
         fprintf(stderr, "WC3 LoadGame: failed at FOW exploration state\n"); fclose(f); return false;
     }

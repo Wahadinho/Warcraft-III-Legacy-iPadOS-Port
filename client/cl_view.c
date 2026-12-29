@@ -739,6 +739,8 @@ static void CL_AddEntities(void) {
         view_state.cached_num_active = cl.num_active;
         view_state.had_indicators = has_indicators;
     }
+    /* Model-less loop carriers (map ambience, stacked water, weather) live in cl.modelless_entities, not active_entities. */
+    FOR_LOOP(i, cl.num_modelless) CL_UpdateEntitySound(&cl.ents[cl.modelless_entities[i]].current);
     S_EndLoopingSounds();
     
     CL_AddTEnts();
@@ -1546,5 +1548,6 @@ TEST(client_entities, a_frame_clock_entity_gets_its_two_samples_every_frame) {
 }
 #include "cl_projectile_interp_test.inc"
 #include "cl_hud_clock_test.inc"
+#include "cl_modelless_sound_test.inc"
 #include "cl_host_numbers_test.inc"
 #endif
