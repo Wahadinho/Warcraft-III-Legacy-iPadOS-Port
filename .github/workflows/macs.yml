@@ -1,0 +1,145 @@
+# What only a Mac builds: the Apple Silicon DMG and RecompLauncher zip.
+# GitHub's hosted macos-15 runners are often unavailable for hours and drop
+# jobs before their first step, so CI and Release do not wait for this workflow.
+# Release publishes without the Mac files, and add-macos attaches them to the
+# existing release once built (tools/release_macs.py). macs-again.yml asks
+# GitHub again whenever a job is dropped without running a step.
+#
+#   gh workflow run macs.yml --ref dev            # check a branch, nothing published
+#   gh workflow run macs.yml --ref dev -f tag=vX.Y.Z  # build tag and attach to its release
+name: Macs
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach Mac files to (vX.Y.Z). Empty builds this branch without publishing."
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+
+jobs:
+  macos:
+    name: macOS
+    if: ${{ !github.event.deleted }}
+    runs-on: macos-15
+    outputs:
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag }}
+      - id: version
+        name: Version
+        run: |
+          if [ -n "$TAG" ]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not a release tag vX.Y.Z" >&2; exit 1; }
+            echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=dev" >> "$GITHUB_ENV"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Build tools
+        run: |
+          command -v cmake >/dev/null || brew install cmake
+          command -v pkg-config >/dev/null || brew install pkgconf
+      - uses: actions/cache@v6
+        with:
+          path: build/macos-deps
+          key: macos-deps-arm64-${{ hashFiles('dist-scripts/macos/deps.sh') }}
+      - name: Pinned shared SDL2
+        run: bash dist-scripts/macos/deps.sh
+      # Internet play, as in the linux and windows release jobs.
+      - name: No internet play
+        if: env.TAG != '' && vars.EOS_SDK_REPOSITORY == ''
+        run: echo "::warning title=No internet play::EOS_SDK_REPOSITORY is not set, so this release builds without EOS"
+      - name: EOS SDK mirror
+        if: env.TAG != '' && vars.EOS_SDK_REPOSITORY != ''
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.EOS_SDK_REPOSITORY }}
+          ref: ${{ vars.EOS_SDK_REF }}
+          ssh-key: ${{ secrets.EOS_SDK_DEPLOY_KEY }}
+          persist-credentials: false
+          path: build/eos-sdk-mirror
+      - name: EOS SDK and player config
+        if: env.TAG != '' && vars.EOS_SDK_REPOSITORY != ''
+        env:
+          OWW_EOS_PRODUCT_ID: ${{ secrets.OWW_EOS_PRODUCT_ID }}
+          OWW_EOS_SANDBOX_ID: ${{ secrets.OWW_EOS_SANDBOX_ID }}
+          OWW_EOS_DEPLOYMENT_ID: ${{ secrets.OWW_EOS_DEPLOYMENT_ID }}
+          OWW_EOS_CLIENT_ID: ${{ secrets.OWW_EOS_CLIENT_ID }}
+          OWW_EOS_CLIENT_SECRET: ${{ secrets.OWW_EOS_CLIENT_SECRET }}
+        run: |
+          python3 dist-scripts/eos/prepare_release.py --platform macOS --archive build/eos-sdk-mirror/*.zip
+          echo "EOS=1" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/ffmpeg
+      - name: Build (macOS)
+        run: >-
+          MACOS_DEPS="$PWD/build/macos-deps" PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig"
+          make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1 WERROR=1
+          OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg build
+      - name: The build reports its version
+        run: build/bin/openwarcraft3 -version | grep -qx -- "$VERSION"
+      - name: Package
+        # The drag-to-Applications DMG and the RecompLauncher zip (dist-scripts/macos/package.sh).
+        run: MACOS_DEPS="$PWD/build/macos-deps" bash dist-scripts/macos/package.sh "$VERSION" dist
+      - name: The app bundle starts and matches RecompLauncher's Mac layout
+        run: |
+          "build/package/macos/app/Open Work Work.app/Contents/MacOS/openwarcraft3" -version | grep -qx -- "$VERSION"
+          zipinfo -1 "dist/open-work-work-$VERSION-macos-arm64.zip" | grep -qx 'recomplauncher.json'
+          zipinfo -1 "dist/open-work-work-$VERSION-macos-arm64.zip" | grep -qx 'Open Work Work.app/Contents/Info.plist'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          compression-level: 0
+          path: |
+            dist/Open-Work-Work-${{ env.VERSION }}-macos-arm64.dmg
+            dist/open-work-work-${{ env.VERSION }}-macos-arm64.zip
+          if-no-files-found: error
+      # After the bundle, so nothing a test builds lands in the artifact. The same flags reuse the release libraries.
+      - name: Test (make test-macos, the suites that pass on macOS; docs/macos-build.md)
+        run: >-
+          MACOS_DEPS="$PWD/build/macos-deps" PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig"
+          make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1 WERROR=1
+          OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg test-macos
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-macos
+          path: build/tests/junit/
+          if-no-files-found: ignore
+
+  add-macos:
+    name: Add macOS files to release
+    needs: macos
+    if: ${{ inputs.tag != '' || github.ref_type == 'tag' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    concurrency:
+      group: release-files-${{ inputs.tag || github.ref_name }}
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: dist
+      - name: Add what the release lacks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT: ${{ needs.macos.outputs.sha }}
+        run: python3 tools/release_macs.py add "$TAG" dist

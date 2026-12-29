@@ -70,17 +70,21 @@
       pill.append('Latest release: ', link, date ? ` · ${date}` : '');
     }
 
-    const matchAsset = (pattern) => {
+    const matchAsset = (assets, pattern) => {
+      if (!Array.isArray(assets)) return null;
       try {
         const re = new RegExp(pattern, 'i');
-        return rel.assets.find((a) => re.test(a.name)) || null;
+        return assets.find((a) => re.test(a.name)) || null;
       } catch (_) {
         return null;
       }
     };
 
-    for (const a of document.querySelectorAll('a[data-asset-pattern]')) {
-      const asset = matchAsset(a.dataset.assetPattern);
+    const links = [...document.querySelectorAll('a[data-asset-pattern]')];
+    const missing = [];
+
+    for (const a of links) {
+      const asset = matchAsset(rel.assets, a.dataset.assetPattern);
       const row = a.closest('.os-row');
       const isPrimary = a.classList.contains('primary-dl');
 
@@ -94,7 +98,36 @@
           }
         }
       } else {
-        console.warn('Using packaged download for missing release asset', a.href);
+        missing.push(a);
+      }
+    }
+
+    if (missing.length && window.OWW && typeof window.OWW.fetchRecentReleases === 'function') {
+      const recent = await window.OWW.fetchRecentReleases();
+      const earlier = recent.filter((r) => r.tag_name !== rel.tag_name);
+      for (const a of missing) {
+        const row = a.closest('.os-row');
+        const isPrimary = a.classList.contains('primary-dl');
+        let fallback = null;
+        for (const prev of earlier) {
+          const asset = matchAsset(prev.assets, a.dataset.assetPattern);
+          if (asset) {
+            fallback = { rel: prev, asset };
+            break;
+          }
+        }
+        if (fallback) {
+          a.href = fallback.asset.browser_download_url;
+          if (fallback.asset.digest) a.title = fallback.asset.digest;
+          if (isPrimary && row) {
+            const meta = row.querySelector('.os-meta');
+            if (meta) {
+              meta.textContent = `${rel.tag_name} is still building for this system · offering ${fallback.rel.tag_name} · ${formatSize(fallback.asset.size)} · ${fallback.asset.name}`;
+            }
+          }
+        } else {
+          console.warn('Using packaged download for missing release asset', a.href);
+        }
       }
     }
 

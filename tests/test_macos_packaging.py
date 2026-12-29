@@ -50,14 +50,12 @@ class MacOSPackagingTests(unittest.TestCase):
 
     def test_release_workflow_and_package_script_agree_on_macos_artifacts(self):
         package = (ROOT / "dist-scripts/macos/package.sh").read_text(encoding="utf-8")
-        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        macs = (ROOT / ".github/workflows/macs.yml").read_text(encoding="utf-8")
         self.assertIn("Open-Work-Work-$version-macos-$arch.dmg", package)
         self.assertIn("open-work-work-$version-macos-$arch.zip", package)
-        self.assertIn("Open-Work-Work-${{ env.VERSION }}-macos-arm64.dmg", release)
-        self.assertIn("open-work-work-${{ env.VERSION }}-macos-arm64.zip", release)
-        self.assertIn("Open-Work-Work-dev-macos-arm64.dmg", ci)
-        self.assertIn("open-work-work-dev-macos-arm64.zip", ci)
+        self.assertIn("Open-Work-Work-${{ env.VERSION }}-macos-arm64.dmg", macs)
+        self.assertIn("open-work-work-${{ env.VERSION }}-macos-arm64.zip", macs)
+        self.assertIn("VERSION=dev", macs)
 
     def test_otool_parser_skips_universal_binary_headers(self):
         package = (ROOT / "dist-scripts/macos/package.sh").read_text(encoding="utf-8")

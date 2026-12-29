@@ -72,12 +72,14 @@ A failed or missing check blocks publication. Never substitute a later commit or
   and compare both live pages with the [parity release check](../../../docs/releasing.md#parity-release-check).
   Resolve discrepancies and report the Pages run URL, snapshot date and verified totals.
 - `gh run watch ID --exit-status` (in the background) on the Release workflow (`.github/workflows/release.yml`):
-  the Linux, macOS and Windows jobs (each checks the built version), then
-  `publish`, which writes `update.json` and `SHA256SUMS.txt` and takes the notes from `tools/release_notes.py`.
+  the Linux, Windows, Android and PortMaster jobs (each checks the built version), then
+  `publish`, which writes `update.json` and `SHA256SUMS.txt`, takes the notes from `tools/release_notes.py` with the
+  pending-Mac notice from `tools/release_macs.py`, and dispatches `docs.yml` and `macs.yml`.
 - `gh release view vX.Y.Z` lists `Open-Work-Work-X.Y.Z-x86_64.AppImage`, `Open-Work-Work-X.Y.Z-Setup.exe`,
   `open-work-work-X.Y.Z-linux-x86_64.tar.gz`, `open-work-work-X.Y.Z-windows-x64.zip`,
-  the AppImage zsync file, the macOS DMG and ZIP, `ffmpeg-A.B.C-source.tar.xz`, `update.json` and `SHA256SUMS.txt`, and
-  its page shows the notes with their pictures. `gh release download
+  the AppImage zsync file, Android/PortMaster packages, `ffmpeg-A.B.C-source.tar.xz`, `update.json` and
+  `SHA256SUMS.txt`, and its page shows the notes with their pictures (macOS DMG and ZIP join automatically once
+  `macs.yml` gets a `macos-15` runner, with `macs-again.yml` retrying runner drops). `gh release download
   vX.Y.Z` and `sha256sum -c SHA256SUMS.txt` pass, and `releases/latest/download/update.json` names X.Y.Z
   (docs/releasing.md, Verification).
 - Check `./Open-Work-Work-X.Y.Z-x86_64.AppImage -version` prints X.Y.Z, and start it once against your data

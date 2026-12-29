@@ -1,0 +1,7 @@
+# `queue: max` lets multiple attachment jobs wait their turn in one concurrency
+# group (GitHub Actions workflow syntax). actionlint 1.7.12 does not recognize it
+# yet (rhysd/actionlint#654); remove this ignore when upgrading actionlint.
+paths:
+  .github/workflows/macs.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

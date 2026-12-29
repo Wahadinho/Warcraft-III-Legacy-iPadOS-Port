@@ -169,6 +169,23 @@ window.OWW = (() => {
     return releasePromise;
   }
 
+  let recentReleasesPromise = null;
+  function fetchRecentReleases() {
+    if (!recentReleasesPromise) {
+      recentReleasesPromise = fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=15')
+        .then(response => {
+          if (!response.ok) throw new Error('GitHub returned ' + response.status);
+          return response.json();
+        })
+        .then(list => (Array.isArray(list) ? list.filter(r => r && !r.draft && !r.prerelease) : []))
+        .catch(error => {
+          console.warn('Could not load recent releases for fallback', error);
+          return [];
+        });
+    }
+    return recentReleasesPromise;
+  }
+
   function initVersionBadges() {
     const els = [...document.querySelectorAll('[data-live-version]')];
     if (!els.length) return;
@@ -186,5 +203,5 @@ window.OWW = (() => {
     initVersionBadges();
   });
 
-  return { detectPlatform, fetchLatestRelease };
+  return { detectPlatform, fetchLatestRelease, fetchRecentReleases };
 })();

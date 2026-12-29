@@ -194,7 +194,7 @@ class AndroidBuildTests(unittest.TestCase):
             self.assertIn(token, android_job)
 
         publish = release.split("\n  publish:\n")[1]
-        self.assertIn("pattern: \"@(linux|windows|macos|android|portmaster)\"", publish)
+        self.assertIn('pattern: "@(linux|windows|android|portmaster)"', publish)
         self.assertIn('if [ -f "Open-Work-Work-$v-android-arm64.apk" ]; then', publish)
 
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")

@@ -23,15 +23,23 @@ walks an agent through the same steps.
      runs the site tests. If another change landed before the release merge, fold its entry into the
      notes and review it in a follow-up release PR.
    - The reusable CI workflow runs scripts, lint, docs, Linux tests, sanitizers and WebAssembly. Release builds
-     Linux, Windows, macOS, Android and PortMaster packages once with the numbered version, warnings as errors and the configured
-     online services. Windows and macOS run their platform tests on these builds. No second set of `dev`
-     packages is needed.
+     Linux, Windows, Android and PortMaster packages once with the numbered version, warnings as errors and the configured
+     online services. Windows runs its platform tests on that build. No second set of `dev` packages is needed.
    - The publisher [checks the actual Windows ZIP](updates.md#testing) with the 0.16.0 and current updaters.
      Both must extract identical files before the release can go live.
-   - Only after those jobs succeed does the publisher prepare the manifest, checksums and notes, verify
+   - Only after those jobs succeed does the publisher prepare the manifest, checksums and notes (with a note at the top
+     that the macOS app is still being built and a link to the last release that has it), verify
      ancestry and atomically fast-forward `main` and create the annotated tag. It publishes the tested files.
      The Actions token does not start workflows from its own pushes, so the publisher explicitly dispatches
-     `docs.yml` on `main`. Later merges on `dev` stay out of this release.
+     `docs.yml` and `macs.yml` on `main`. Later merges on `dev` stay out of this release.
+   - [Macs](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/macs.yml) builds the macOS
+     Apple Silicon DMG and RecompLauncher ZIP on `macos-15`, runs `make test-macos`, and runs
+     `tools/release_macs.py add` to upload them to the existing GitHub release, update `SHA256SUMS.txt` and remove the
+     pending notice. Because GitHub's hosted `macos-15` runners can be unavailable for hours and drop jobs before their
+     first step, [Macs again](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/macs-again.yml)
+     automatically reruns failed Macs jobs (up to 48 attempts when GitHub drops a job before step 1, or 3 attempts on a
+     real failure). While a release is waiting for its macOS files, the download page offers the last release that has
+     them and notes that the newest release is still building for macOS.
 
    If a runner fails, rerun failed jobs on the same Release run. A retry accepts an existing tag only when
    it is annotated and both it and `main` resolve to the original commit. For a code fix before promotion,
@@ -89,7 +97,7 @@ archives are what copies update themselves from, and stay for copies unpacked fr
 | `Open-Work-Work-X.Y.Z-x86_64.AppImage` | **Linux and Steam Deck download.** One executable file: the tarball's files plus SDL2, `AppRun`, the menu entry and icon, in a zstd SquashFS behind the pinned [type2 runtime](https://github.com/AppImage/type2-runtime) (no FUSE library needed). Updates itself by replacing the file ([AppImage](updates.md#an-appimage)) |
 | `Open-Work-Work-X.Y.Z-x86_64.AppImage.zsync` | The AppImage's zsync description, which its embedded update information names: AppImageUpdate, AppImageLauncher and Gear Lever update the file from it ([AppImage](updates.md#an-appimage)) |
 | `Open-Work-Work-X.Y.Z-Setup.exe` | **Windows download.** Installs for the current user without an administrator prompt, with Start menu and desktop shortcuts and an uninstaller in Settings > Apps ([installer](windows-build.md#installer)) |
-| `Open-Work-Work-X.Y.Z-macos-arm64.dmg` | **macOS (Apple Silicon) download.** Drag-to-Applications disk image holding the ad-hoc signed `Open Work Work.app` bundle (bundled SDL2, LGPL FFmpeg, map editor preview and optional EOS; [macOS build](macos-build.md)) |
+| `Open-Work-Work-X.Y.Z-macos-arm64.dmg` | **macOS (Apple Silicon) download** (attached asynchronously by `macs.yml`). Drag-to-Applications disk image holding the ad-hoc signed `Open Work Work.app` bundle (bundled SDL2, LGPL FFmpeg, map editor preview and optional EOS; [macOS build](macos-build.md)) |
 | `Open-Work-Work-X.Y.Z-android-arm64.apk` | **Android ARM64 download** (attached when [Android signing](#android-signing) secrets are set). Signed, 16 KB page-aligned APK for Android 8+ gaming handhelds, tablets, and phones (SDL2, GLES3, MPQ importer, launcher icons, and leanback banner; [Android](android.md)) |
 | `Open-Work-Work-X.Y.Z-portmaster-aarch64.zip` | **PortMaster ARM64 download.** Ready-to-install archive for `aarch64` Linux handhelds (ArkOS, muOS, ROCKNIX, JELOS, Knulli): `open-work-work.sh`, GLES3 `openwarcraft3.aarch64`, engine modules, dereferenced LGPL FFmpeg libraries, ISO/MPQ importer tools, cover art, and notices ([PortMaster](portmaster.md)) |
 | `open-work-work-X.Y.Z-linux-x86_64.tar.gz` | `bin/`, `lib/` with [the release's FFmpeg](#ffmpeg), `share/`, and `licenses/` (the end-user license `EULA.txt`, FFmpeg's LGPL and source note); with [internet play](#internet-play) also the EOS runtime, `eos.cfg` and `licenses/EOS/`. ustar format, which the game's updater unpacks |

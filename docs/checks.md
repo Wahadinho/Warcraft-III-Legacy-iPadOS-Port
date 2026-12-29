@@ -94,13 +94,16 @@ name, so on a ready docs-only PR the Linux job still runs and skips only its ste
 reported no "build and test (Linux)" and left such PRs blocked.
 
 The full matrix includes all PR checks, WebAssembly linking and packaging, and release builds and packaging
-on Ubuntu 22.04, Windows and macOS with `make test-windows` and `make test-macos` on their respective runners.
+on Ubuntu 22.04, Windows, Android and PortMaster with `make test-windows` on Windows.
+macOS builds live in [`macs.yml`](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/macs.yml) so
+scarce hosted `macos-15` runners never block CI or releases; check a branch on macOS manually with
+`gh workflow run macs.yml --ref BRANCH`.
 The Linux debug job uses Ubuntu 24.04, `make test` and the [AI trace checks](games/warcraft-3/player-ai.md#diagnostic-commands).
 Native builds use `WERROR=1`. Fix compiler warnings at their source. CI has no game data. Shots stay local.
 
 The Linux job restores a daily `ccache` snapshot for [commands tests](unit-testing-cookbook.md#commands-and-editor-tests).
 Only a successful `dev` push saves it. The compiler checks the inputs for each object on every cache lookup.
-The macOS and Windows jobs cache the pinned FFmpeg prefix and runtime libraries by runner image, architecture,
+The Windows and `macs.yml` jobs cache the pinned FFmpeg prefix and runtime libraries by runner image, architecture,
 compiler, workspace path and build recipe. Tagged releases build FFmpeg from source, including the license checks.
 Run the local release build before pushing build-sensitive changes as listed above. Ordinary code edits need
 the compiler check, affected suites and lint.
