@@ -230,7 +230,7 @@ class PortMasterBuildTests(unittest.TestCase):
         self.assertIn("Open-Work-Work-${{ env.VERSION }}-portmaster-aarch64.zip", rel_pm)
 
         publish = release.split("\n  publish:\n")[1]
-        self.assertIn('pattern: "@(linux|windows|macos|android|portmaster)"', publish)
+        self.assertIn('pattern: "@(linux|windows|android|portmaster)"', publish)
         self.assertIn('"Open-Work-Work-$v-portmaster-aarch64.zip"', publish)
 
 

@@ -93,9 +93,11 @@ $(eval $(call src_lib_schema,$(LIB_DIR)/sample.so,,sample,-fPIC,$(sources),))
 
     def test_compiler_and_dependency_caches(self):
         self.assertIn("CCACHE_DIR", CI)
-        for job in ("windows", "macos"):
-            section = CI.split(f"\n  {job}:\n")[1].split("      - name: Build (BUILD")[0]
-            self.assertIn("uses: ./.github/actions/ffmpeg", section)
+        win = CI.split("\n  windows:\n")[1].split("      - name: Build (BUILD")[0]
+        self.assertIn("uses: ./.github/actions/ffmpeg", win)
+        macs = (ROOT / ".github/workflows/macs.yml").read_text(encoding="utf-8")
+        mac = macs.split("\n  macos:\n")[1].split("      - name: Build (macOS)")[0]
+        self.assertIn("uses: ./.github/actions/ffmpeg", mac)
         cache = (ROOT / ".github/actions/ffmpeg/action.yml").read_text(encoding="utf-8")
         for field in ("runner.os", "runner.arch", "steps.compiler.outputs.id", "dist-scripts/ffmpeg/build.sh"):
             self.assertIn(field, cache.split("key: ")[1].splitlines()[0])
