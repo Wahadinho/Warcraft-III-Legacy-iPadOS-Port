@@ -159,7 +159,7 @@ $(eval $(call unity_tu,unity_app,$(APP_SRCS),))
 FW_DEPS = $(SDL_MARKER) $(APP_ROOT)/settings packaging/ipad/build.mk
 
 # -install_name @rpath/<fw>.framework/<fw>; siblings resolve via @loader_path/...
-FW_LINK_BASE = -isysroot "$(SDK_PATH)" -arch $(ARCH) $(MIN_FLAG) -dynamiclib -Wl,-undefined,dynamic_lookup \
+FW_LINK_BASE = -isysroot "$(SDK_PATH)" -arch $(ARCH) $(MIN_FLAG) -dynamiclib \
 	-Wl,-install_name,@rpath/$(notdir $(@D))/$(notdir $@) -Wl,-rpath,@loader_path/..
 
 # Unity objects are real targets so the -MMD depfiles (which name the .o)
@@ -188,6 +188,7 @@ $(FW_DIR)/renderer.framework/renderer: $(BUILD_ROOT)/unity_renderer.o $(FW_DIR)/
 	@mkdir -p "$(@D)"
 	$(COMPILER) $(FW_LINK_BASE) "$<" \
 		-F"$(FW_DIR)" -framework shared -framework sheet \
+		-Wl,-U,_OWWSetRenderScale \
 		-framework OpenGLES -lz -lm -o "$@"
 
 $(FW_DIR)/game.framework/game: $(BUILD_ROOT)/unity_game.o $(FW_DIR)/shared.framework/shared $(FW_DIR)/sheet.framework/sheet $(FW_DIR)/jass.framework/jass

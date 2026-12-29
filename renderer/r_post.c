@@ -323,14 +323,7 @@ bool R_PostComposite(postComposite_t const *in) {
         if (!last && !R_PostTarget(target, sizes[i], tr.hdr)) return false;
         R_Call(glBindFramebuffer, GL_FRAMEBUFFER, last ? in->drawable : target->fbo);
         R_Call(glViewport, 0, 0, sizes[i].width, sizes[i].height);
-        if (last) {
-#if defined(__IPHONEOS__)
-            R_Call(glDisable, GL_SCISSOR_TEST);
-            R_Call(glViewport, 0, 0, in->native.width, in->native.height);
-#else
-            R_SetupScissor(&in->clip);
-#endif
-        }
+        if (last) R_SetupScissor(&in->clip);
         else R_Call(glDisable, GL_SCISSOR_TEST);
         R_PostDraw(progs[pass[i]], src, size);
         if (!last) src = target->tex, size = sizes[i];

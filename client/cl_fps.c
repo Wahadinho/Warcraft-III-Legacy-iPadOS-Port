@@ -1,8 +1,6 @@
 /* The local performance overlay measures rendered frames, independent of server ticks and com_profile. */
 #include "client.h"
 #include <inttypes.h>
-#include <stdlib.h>
-#include <time.h>
 
 #define FPS_SAMPLE_MS 500 // milliseconds; refresh twice a second so the numbers stay readable
 #define FPS_GLYPH 8 // pixels; DrawString uses the renderer's square system font
@@ -40,37 +38,7 @@ void SCR_DrawFPS(uint32_t msec) {
         pending.frames++;
         pending.elapsed += msec;
         pending.slowest = MAX(pending.slowest, msec);
-        if (!sample.frames || pending.elapsed >= FPS_SAMPLE_MS) {
-            sample = pending;
-#if defined(__IPHONEOS__)
-            /* Performance log for optimization work (enhanced lighting,
-             * shadows): one line per sample in Documents/perf.log. */
-            if (getenv("OWW_PERF_LOG") && sample.frames && cls.state == ca_active) {
-                static FILE *perf;
-                if (!perf) {
-                    char path[1024];
-                    snprintf(path, sizeof(path), "%s/Documents/perf.log",
-                             getenv("HOME") ? getenv("HOME") : ".");
-                    perf = fopen(path, "a");
-                    if (perf) fprintf(perf, "--- session %ld lighting=%d shadows=%d water=%d\n",
-                                      (long)time(NULL),
-                                      Cvar_Integer("r_lighting", 0),
-                                      Cvar_Integer("r_unit_shadows", 0),
-                                      Cvar_Integer("r_water", 0));
-                }
-                if (perf) {
-                    frameStats_t const stats = re.GetFrameStats();
-                    double const avg = (double)sample.elapsed / sample.frames;
-                    fprintf(perf,
-                            "fps=%.1f avg_ms=%.2f slowest_ms=%u draws=%" PRIu64
-                            " tris=%" PRIu64 " instances=%" PRIu64 "\n",
-                            1000.0 / avg, avg, sample.slowest, stats.draws,
-                            stats.triangles, stats.instances);
-                    fflush(perf);
-                }
-            }
-#endif
-        }
+        if (!sample.frames || pending.elapsed >= FPS_SAMPLE_MS) sample = pending;
         if (pending.elapsed >= FPS_SAMPLE_MS) pending = (fpsSample_t){0};
     }
 

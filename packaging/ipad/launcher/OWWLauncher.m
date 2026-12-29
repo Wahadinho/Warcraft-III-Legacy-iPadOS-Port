@@ -300,20 +300,6 @@ static NSArray<NSString *> *OWWArchiveNames(void) {
     [importButton addTarget:self action:@selector(importFiles) forControlEvents:UIControlEventTouchUpInside];
     [_settingsPanel addSubview:importButton];
 
-    UILabel *perfLabel = [[UILabel alloc] init];
-    perfLabel.text = @"Performance log (FPS + perf.log)";
-    perfLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
-    perfLabel.font = [UIFont systemFontOfSize:15];
-    perfLabel.tag = 7;
-    [_settingsPanel addSubview:perfLabel];
-
-    UISwitch *perfSwitch = [[UISwitch alloc] init];
-    perfSwitch.on = [[NSUserDefaults standardUserDefaults] boolForKey:@"OWWPerfLog"];
-    perfSwitch.tag = 8;
-    [perfSwitch addTarget:self action:@selector(perfLogToggled:)
-        forControlEvents:UIControlEventValueChanged];
-    [_settingsPanel addSubview:perfSwitch];
-
     UIButton *closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [closeButton setTitle:@"Close" forState:UIControlStateNormal];
     closeButton.titleLabel.font = [UIFont systemFontOfSize:16];
@@ -379,20 +365,14 @@ static NSArray<NSString *> *OWWArchiveNames(void) {
     _hintLabel.frame = CGRectMake(0, h - 54, w, 54);
     _settingsButton.frame = CGRectMake(w - 68, 24, 48, 48);
 
-    CGFloat panelW = MIN(w * 0.52, 560), panelH = 430;
+    CGFloat panelW = MIN(w * 0.52, 560), panelH = 385;
     CGRect panelFrame = CGRectMake(w - panelW - 20, _settingsOpen ? 84 : 84 - panelH - 40, panelW, panelH);
     _settingsPanel.frame = panelFrame;
     [_settingsPanel viewWithTag:1].frame = CGRectMake(24, 18, panelW - 48, 30);
     _statusLabel.frame = CGRectMake(24, 54, panelW - 48, 108);
     [_settingsPanel viewWithTag:2].frame = CGRectMake(24, 166, panelW - 48, 92);
-    [_settingsPanel viewWithTag:7].frame = CGRectMake(24, panelH - 162, panelW - 110, 32);
-    [_settingsPanel viewWithTag:8].frame = CGRectMake(panelW - 76, panelH - 162, 52, 32);
     [_settingsPanel viewWithTag:3].frame = CGRectMake(24, panelH - 112, panelW - 48, 48);
     [_settingsPanel viewWithTag:4].frame = CGRectMake(24, panelH - 56, panelW - 48, 40);
-}
-
-- (void)perfLogToggled:(UISwitch *)sender {
-    [[NSUserDefaults standardUserDefaults] setBool:sender.on forKey:@"OWWPerfLog"];
 }
 
 - (void)refreshState {
@@ -604,8 +584,6 @@ int OWW_iOSLauncherRun(const char *documents_dir, int *edition_tft) {
                                      beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
         }
         if (edition_tft) *edition_tft = controller.editionTFT ? 1 : 0;
-        if ([[NSUserDefaults standardUserDefaults] boolForKey:@"OWWPerfLog"])
-            setenv("OWW_PERF_LOG", "1", 1);
         window.hidden = YES;
         window.rootViewController = nil;
         OWWTouchOverlayInstall();
@@ -738,42 +716,6 @@ static UIFont *OWWSerif(CGFloat size) {
     self.timer = [NSTimer scheduledTimerWithTimeInterval:0.15 target:self
                                                 selector:@selector(refresh)
                                                 userInfo:nil repeats:YES];
-}
-
-- (void)paintWood {
-    /* Wooden plank: warm gradient with grain lines, redrawn on layout. */
-    CGSize size = self.homeButton.bounds.size;
-    if (size.width < 4) return;
-    UIGraphicsBeginImageContextWithOptions(size, NO, 0);
-    CGContextRef ctx = UIGraphicsGetCurrentContext();
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    NSArray *colors = @[(id)[UIColor colorWithRed:0.48 green:0.32 blue:0.17 alpha:1].CGColor,
-                        (id)[UIColor colorWithRed:0.34 green:0.21 blue:0.10 alpha:1].CGColor,
-                        (id)[UIColor colorWithRed:0.42 green:0.27 blue:0.14 alpha:1].CGColor];
-    CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
-    CGContextDrawLinearGradient(ctx, gradient, CGPointZero, CGPointMake(0, size.height), 0);
-    CGGradientRelease(gradient);
-    CGColorSpaceRelease(space);
-    [[UIColor colorWithRed:0.25 green:0.15 blue:0.07 alpha:0.55] setStroke];
-    for (NSInteger i = 0; i < 7; i++) {
-        CGFloat y = size.height * (0.12 + i * 0.13);
-        UIBezierPath *grain = [UIBezierPath bezierPath];
-        [grain moveToPoint:CGPointMake(3, y)];
-        [grain addCurveToPoint:CGPointMake(size.width - 3, y + 2)
-                 controlPoint1:CGPointMake(size.width * 0.35, y - 2.5)
-                 controlPoint2:CGPointMake(size.width * 0.7, y + 3.5)];
-        grain.lineWidth = 1.1;
-        [grain stroke];
-    }
-    UIImage *wood = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    [self.homeButton setBackgroundImage:wood forState:UIControlStateNormal];
-    self.homeButton.backgroundColor = [UIColor clearColor];
-    self.homeButton.layer.cornerRadius = 10;
-    self.homeButton.layer.masksToBounds = YES;
-    self.homeButton.layer.borderColor =
-        [UIColor colorWithRed:0.20 green:0.12 blue:0.05 alpha:1].CGColor;
-    self.homeButton.layer.borderWidth = 1.5;
 }
 
 - (void)viewDidLayoutSubviews {

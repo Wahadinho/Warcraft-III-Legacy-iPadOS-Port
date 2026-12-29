@@ -135,14 +135,13 @@ void R_ShutdownRenderScale(void) {
 }
 
 bool R_BeginScaledView(viewDef_t const *view) {
-    int percent = atoi(ri.CvarString("r_render_scale", "100"));
 #if defined(__IPHONEOS__)
-    /* Scaled/post view: image reaches the drawable (verified by readback)
-     * but never presents on iOS. Disabled so saved settings cannot brick
-     * launch; debug SDL drawable presentation separately. */
-    percent = 100;
-    if (R_PostWanted()) return false;
-#endif
+    /* Offscreen scaled/post presentation renders black on iOS; render scale
+     * adjusts the GL view's contentScaleFactor in R_BeginFrame instead. */
+    (void)view;
+    return false;
+#else
+    int percent = atoi(ri.CvarString("r_render_scale", "100"));
     size2_t size = R_RenderScaleSize(tr.drawableSize, percent);
     /* Small UI portraits stay sharp. Multisampled drawables require a separate resolve. A full-size view still goes
      * offscreen when a post effect (FXAA, sharpening) needs it as a texture. */
@@ -182,25 +181,18 @@ bool R_BeginScaledView(viewDef_t const *view) {
     r_scale.native = tr.drawableSize;
     r_scale.drawable = r_default_framebuffer;
     glDisable(GL_SCISSOR_TEST);
-#if defined(__IPHONEOS__)
-    /* Blitting out of the iOS drawable hangs; the view covers the screen,
-     * so clear instead of preserving background layers. */
-    glBindFramebuffer(GL_FRAMEBUFFER, r_scale.framebuffer);
-    glClearColor(0, 0, 0, 1);
-    glClear(GL_COLOR_BUFFER_BIT);
-#else
     glBindFramebuffer(GL_READ_FRAMEBUFFER, r_scale.drawable);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, r_scale.framebuffer);
     /* Preserve any earlier background layers behind transparent model scenes. */
     glBlitFramebuffer(0, 0, r_scale.native.width, r_scale.native.height,
                       0, 0, size.width, size.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-#endif
     r_default_framebuffer = r_scale.framebuffer;
     R_BindDefaultFramebuffer();
     tr.drawableSize = size;
     glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
     return true;
+#endif
 }
 
 void R_EndScaledView(viewDef_t const *view) {

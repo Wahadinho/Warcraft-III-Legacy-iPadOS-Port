@@ -1795,17 +1795,25 @@ static void CL_FlushPinch(void) {
 
 /* Direct touch uses the normal mouse/UI pipeline, not SDL-synthesized mouse
  * events. Two contacts cancel the first left press: a stationary, short
- * two-finger tap deselects; travel beyond the tap slop pans.
- * Indirect trackpads keep their ordinary mouse/wheel input. */
-static uint32_t touch_deselect_until_ms;
-static uint32_t touch_deselected_nums[64];
-static int touch_deselected_count;
-#define TOUCH_TWO_FINGER_TAP_MS 500u
-#define TOUCH_TWO_FINGER_SLOP 0.045f /* fraction of shorter SDL window axis */
-#define TOUCH_PINCH_SLOP 0.07f      /* deliberate separation change to start zoom */
-#define TOUCH_PINCH_STEP 0.01f      /* separation change per subsequent zoom */
-#define TOUCH_PINCH_FINGER_SLOP 0.02f /* each finger must move against the other */
-#define TOUCH_PINCH_MIN_SPAN 0.04f /* ignore near-overlapping contacts */
+ * two-finger tap sends right click (or deselects on iOS); travel beyond the
+ * tap slop pans. Indirect trackpads keep their ordinary mouse/wheel input. */
+#if defined(__IPHONEOS__)
+#define TOUCH_TWO_FINGER_TAP_MS 500u // ms; wider iPad tap window
+#define TOUCH_TWO_FINGER_SLOP 0.045f // fraction of shorter SDL window axis
+#define TOUCH_PINCH_SLOP 0.07f       // deliberate separation change to start zoom
+#define TOUCH_PINCH_FINGER_SLOP 0.02f // each finger must move against the other
+#define TOUCH_PAN_SCALE 1.3f         // iPad pan gain; 1:1 feels sluggish on touchscreens
+#define TOUCH_HOLD_ATTACK_MS 500u    // ms; stationary hold arms the hold-attack command
+#define TOUCH_DESELECT_TAP_MS 700u   // ms; two-finger tap deselect window on first lift
+#else
+#define TOUCH_TWO_FINGER_TAP_MS 350u // ms; stationary two-finger right-click window
+#define TOUCH_TWO_FINGER_SLOP 0.02f  // fraction of shorter SDL window axis
+#define TOUCH_PINCH_SLOP 0.04f       // deliberate separation change to start zoom
+#define TOUCH_PINCH_FINGER_SLOP 0.012f // each finger must move against the other
+#define TOUCH_PAN_SCALE 1.0f         // 1:1 ground-locked pan
+#endif
+#define TOUCH_PINCH_STEP 0.01f       // separation change per subsequent zoom
+#define TOUCH_PINCH_MIN_SPAN 0.04f   // ignore near-overlapping contacts
 static struct {
     SDL_TouchID device;
     SDL_FingerID id[2];
@@ -1817,7 +1825,7 @@ static struct {
     uint32_t mouse_buttons;
 } touch_pan;
 
-/* Long-press attack-move feedback: where the finger is holding still. */
+/* Long-press hold-attack feedback on iOS: where the finger is holding still. */
 static struct {
     bool active;
     vec2_t pos;
@@ -1901,40 +1909,69 @@ static bool CL_TouchMovedBeyondSlop(vec2_t start, vec2_t end, size2_t win) {
     return dx * dx + dy * dy > slop * slop;
 }
 
-/* Produce zero, one, or two mouse events. A placement-cancel right-click must emit
- * both button edges into the normal input pipeline in the same SDL poll pass;
- * queuing a fake SDL mouse-up would risk dropping it on focus changes. */
-static bool CL_TouchGroupFinger(SDL_TouchFingerEvent const *finger);
+/* Produce zero, one, or two mouse events. A two-finger right-click or
+ * placement-cancel right-click must emit both button edges into the normal
+ * input pipeline in the same SDL poll pass; queuing a fake SDL mouse-up would
+ * risk dropping it on focus changes. */
 static void CL_SendSmartCommand(float x, float y);
+#if defined(__IPHONEOS__)
+static bool CL_TouchHandleOneTapOrder(vec2_t pos) {
+    uint32_t entnum = 0;
+    bool own = false;
+    if (CL_TraceClick(pos.x, pos.y, &entnum) && entnum < MAX_CLIENT_ENTITIES) {
+        uint32_t const sel = cl.selection.entity_nums[0];
+        entityState_t const *selected = sel < MAX_CLIENT_ENTITIES ? &cl.ents[sel].current : NULL;
+        entityState_t const *target = &cl.ents[entnum].current;
+        bool const selected_building = selected && (selected->flags & EF_BUILDING);
+        bool const target_unit = (target->flags & EF_UNIT) != 0;
+        bool const target_building = (target->flags & EF_BUILDING) != 0;
+        bool const target_resource = (target->flags & EF_RESOURCE_SOURCE) != 0;
+        bool const target_damaged = target->stats[ENT_HEALTH] < 250;
+        /* Own units select; own full-health non-resource buildings select too,
+         * while resource sources or damaged/unfinished structures take a smart
+         * order when non-building units are selected. */
+        own = selected && selected->player == target->player && target_unit &&
+              (!target_building || selected_building || (!target_damaged && !target_resource));
+    }
+    if (own) return false;
+    touch_pan.pointer_down = false;
+    touch_pan.count = 0;
+    input.select = false;
+    cl.selection.in_progress = false;
+    mouse.origin = pos;
+    CL_SendSmartCommand(pos.x, pos.y);
+    return true;
+}
+
+static bool CL_TouchHandleHoldAttack(vec2_t pos) {
+    cstring_t const command = Cvar_String("cl_touch_hold_command", "");
+    uint32_t entnum;
+    vec3_t point;
+    if (!command[0]) return false;
+    touch_pan.pointer_down = false;
+    touch_pan.count = 0;
+    input.select = false;
+    cl.selection.in_progress = false;
+    MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
+    SZ_Printf(&cls.netchan.message, "%s", command);
+    if (CL_TraceClick(pos.x, pos.y, &entnum)) {
+        bool const ground = re.TraceLocation(&cl.viewDef, pos.x, pos.y, &point);
+        MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
+        if (ground) SZ_Printf(&cls.netchan.message, "select %d at %d %d", entnum, (int)point.x, (int)point.y);
+        else SZ_Printf(&cls.netchan.message, "select %d", entnum);
+    } else if (re.TraceLocation(&cl.viewDef, pos.x, pos.y, &point)) {
+        MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
+        SZ_Printf(&cls.netchan.message, "point %d %d", (int)point.x, (int)point.y);
+    }
+    return true;
+}
+#endif
 static uint32_t CL_TouchFingerEvent(SDL_TouchFingerEvent const *finger, SDL_Event pointer[2]) {
     size2_t win = re.GetWindowSize();
     vec2_t pos = { finger->x * win.width, finger->y * win.height };
     int32_t slot = -1;
 
-#if defined(__IPHONEOS__)
-    if (getenv("OWW_PERF_LOG")) {
-        static FILE *touchlog;
-        if (!touchlog) {
-            char path[1024];
-            snprintf(path, sizeof(path), "%s/Documents/touch.log",
-                     getenv("HOME") ? getenv("HOME") : ".");
-            touchlog = fopen(path, "a");
-        }
-        if (touchlog) {
-            fprintf(touchlog,
-                    "finger type=%d count=%d gesture=%d tap=%d ui=%d moved=%d "
-                    "buttons=%u ready=%d pos=%.0f,%.0f win=%dx%d\n",
-                    finger->type, touch_pan.count, touch_pan.gesture,
-                    touch_pan.tap_candidate, touch_pan.pointer_on_ui,
-                    touch_pan.first_moved, touch_pan.mouse_buttons,
-                    CL_GameplayInputReady(), pos.x, pos.y,
-                    win.width, win.height);
-            fflush(touchlog);
-        }
-    }
-#endif
     if (!touch_is_direct(finger->touchId) || win.width <= 0 || win.height <= 0) return 0;
-    (void)CL_TouchGroupFinger;
     if (touch_pan.count && touch_pan.device != finger->touchId) return 0;
     FOR_LOOP(i, touch_pan.count) if (touch_pan.id[i] == finger->fingerId) slot = (int32_t)i;
 
@@ -1959,10 +1996,12 @@ static uint32_t CL_TouchFingerEvent(SDL_TouchFingerEvent const *finger, SDL_Even
             touch_pan.start_pos[touch_pan.count++] = pos;
             if (touch_pan.count == 1 && !touch_pan.mouse_buttons) {
                 touch_pan.pointer_down = true;
+#if defined(__IPHONEOS__)
                 touch_hold.active = CL_GameplayInputReady() && !touch_pan.pointer_on_ui &&
                                     !cl.cursorEntity && cl.selection.num_selected;
                 touch_hold.pos = pos;
                 touch_hold.down_ms = finger->timestamp;
+#endif
                 pointer[0] = (SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN,
                     .timestamp = finger->timestamp, .which = SDL_TOUCH_MOUSEID,
                     .button = SDL_BUTTON_LEFT, .x = (int)pos.x, .y = (int)pos.y } };
@@ -2029,21 +2068,15 @@ static uint32_t CL_TouchFingerEvent(SDL_TouchFingerEvent const *finger, SDL_Even
                 }
                 if (touch_pan.panning) {
                     vec2_t center = CL_TouchPanCenter();
-                    /* 1.3x grab speed: 1:1 felt sluggish on iPad. */
-                    CL_QueuePan(touch_pan.pan_origin.x +
-                                    (center.x - touch_pan.pan_origin.x) * 1.3f,
-                                touch_pan.pan_origin.y +
-                                    (center.y - touch_pan.pan_origin.y) * 1.3f);
+                    CL_QueuePan(touch_pan.pan_origin.x + (center.x - touch_pan.pan_origin.x) * TOUCH_PAN_SCALE,
+                                touch_pan.pan_origin.y + (center.y - touch_pan.pan_origin.y) * TOUCH_PAN_SCALE);
                 }
             } else if (touch_pan.gesture) {
                 /* A finger can still travel after its partner has lifted. */
                 if (CL_TouchMovedBeyondSlop(touch_pan.start_pos[slot], pos, win))
                     touch_pan.tap_candidate = false;
             } else if (slot == 0 && touch_pan.pointer_down) {
-                if (CL_TouchMovedBeyondSlop(touch_pan.start_pos[0], pos, win) &&
-                    hypotf(pos.x - touch_pan.start_pos[0].x,
-                           pos.y - touch_pan.start_pos[0].y) >
-                        MIN(win.width, win.height) * 0.045f) {
+                if (CL_TouchMovedBeyondSlop(touch_pan.start_pos[0], pos, win)) {
                     touch_pan.first_moved = true;
                     touch_hold.active = false;
                 }
@@ -2062,146 +2095,27 @@ static uint32_t CL_TouchFingerEvent(SDL_TouchFingerEvent const *finger, SDL_Even
             if (touch_pan.gesture &&
                 CL_TouchMovedBeyondSlop(touch_pan.start_pos[slot], pos, win))
                 touch_pan.tap_candidate = false;
-            /* Two-finger tap deselects as soon as the first of the pair
-             * lifts: waiting for both to rise proved unreliable on device
-             * (the second lift can land in a later poll with the gesture
-             * already torn down). */
+#if defined(__IPHONEOS__)
+            /* Two-finger tap on iPad deselects as soon as the first finger lifts. */
             if (touch_pan.gesture && touch_pan.tap_candidate &&
                 touch_pan.count == 2 && !cl.cursorEntity &&
-                (uint32_t)(finger->timestamp - touch_pan.first_down_ms) <= 700u &&
+                (uint32_t)(finger->timestamp - touch_pan.first_down_ms) <= TOUCH_DESELECT_TAP_MS &&
                 CL_GameplayInputReady()) {
                 touch_pan.tap_candidate = false;
-                touch_deselected_count = 0;
-                FOR_LOOP(i, cl.selection.num_selected)
-                    if (touch_deselected_count < 64)
-                        touch_deselected_nums[touch_deselected_count++] =
-                            cl.selection.entity_nums[i];
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
                 SZ_Printf(&cls.netchan.message, "select 0");
                 cl.selection.num_selected = 0;
-                /* The green ring is drawn from RF_SELECTED, which the
-                 * server only clears on its next update; clear it now
-                 * or the unit looks selected after deselecting. */
-                touch_deselect_until_ms = SDL_GetTicks() + 1000;
-                FOR_LOOP(i, cl.viewDef.num_entities)
-                    cl.viewDef.entities[i].flags &= ~RF_SELECTED;
             }
-            /* One-tap context order: with units selected, a tap on the
-             * ground, an enemy, a mine or a tree is an order (move,
-             * attack, harvest), never a selection change. Tapping one of
-             * your own units still selects it; with nothing selected a
-             * tap selects whatever it hits, as before. */
             if (slot == 0 && touch_pan.pointer_down && !touch_pan.gesture &&
                 !touch_pan.first_moved && !touch_pan.pointer_on_ui &&
                 !cl.cursorEntity && cl.selection.num_selected &&
                 !cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] &&
-                CL_GameplayInputReady() &&
-                (uint32_t)(finger->timestamp - touch_pan.first_down_ms) < 500u) {
-                uint32_t entnum = 0;
-                bool hit = CL_TraceClick(pos.x, pos.y, &entnum);
-                bool own = false;
-                if (hit) {
-                    uint32_t own_player = UINT32_MAX, target_player = UINT32_MAX;
-                    bool selected_building = false, target_building = false;
-                    bool target_unit = false, selected_worker = false;
-                    bool target_unfinished = false, target_mine = false;
-                    {
-                        uint32_t const sel = cl.selection.entity_nums[0];
-                        if (sel < MAX_CLIENT_ENTITIES) {
-                            uint32_t const cid = cl.ents[sel].current.class_id;
-                            /* peasant, peon, acolyte, ghoul, wisp */
-                            selected_worker =
-                                cid == (uint32_t)MAKEFOURCC('h','p','e','a') ||
-                                cid == (uint32_t)MAKEFOURCC('o','p','e','o') ||
-                                cid == (uint32_t)MAKEFOURCC('u','a','c','o') ||
-                                cid == (uint32_t)MAKEFOURCC('u','g','h','o') ||
-                                cid == (uint32_t)MAKEFOURCC('e','w','s','p');
-
-                        }
-                    }
-                    FOR_LOOP(i, cl.viewDef.num_entities) {
-                        if (cl.viewDef.entities[i].number == cl.selection.entity_nums[0]) {
-                            own_player = cl.viewDef.entities[i].owner;
-                            selected_building =
-                                (cl.viewDef.entities[i].flags & RF_BUILDING) != 0;
-                        }
-                        if (cl.viewDef.entities[i].number == entnum) {
-                            target_player = cl.viewDef.entities[i].owner;
-                            target_building =
-                                (cl.viewDef.entities[i].flags & RF_BUILDING) != 0;
-                            target_unit =
-                                (cl.viewDef.entities[i].flags & RF_UNIT) != 0;
-                            if (entnum < MAX_CLIENT_ENTITIES) {
-                                target_mine = cl.ents[entnum].current.class_id ==
-                                    (uint32_t)MAKEFOURCC('u','g','o','l');
-                                target_unfinished =
-                                    cl.ents[entnum].current.stats[ENT_HEALTH] < 250;
-                            }
-                        }
-                    }
-                    /* Own units select; own buildings are orders (return
-                     * resources, repair, rally) unless a building is
-                     * already selected, when tapping another selects it.
-                     * Undead acolytes around the haunted mine depend on
-                     * this distinction. */
-                    /* Trees and other destructibles can share the local
-                     * player's owner index; only real units select, so a
-                     * ghoul tapped on a tree harvests it. */
-                    /* Workers order onto buildings (help build, repair,
-                     * haunted mine); anyone else selects the building,
-                     * so a barracks opens without deselecting first. */
-                    /* A worker orders onto a building only while it is
-                     * unfinished (help build, or repair), or onto a
-                     * haunted mine. Returning resources is the Back to
-                     * Work button. Every other tap selects the building,
-                     * so town hall opens even with a peasant picked. */
-                    own = own_player != UINT32_MAX && own_player == target_player &&
-                          target_unit &&
-                          (!target_building || selected_building ||
-                           !selected_worker ||
-                           (!target_unfinished && !target_mine));
-                }
-                if (!own) {
-                    touch_pan.pointer_down = false;
-                    touch_pan.count = 0;
-                    input.select = false;
-                    cl.selection.in_progress = false;
-                    mouse.origin = pos;
-                    CL_SendSmartCommand(pos.x, pos.y);
-                    return 0;
-                }
+                CL_GameplayInputReady()) {
+                uint32_t const held = (uint32_t)(finger->timestamp - touch_pan.first_down_ms);
+                if (held < TOUCH_HOLD_ATTACK_MS && CL_TouchHandleOneTapOrder(pos)) return 0;
+                if (held >= TOUCH_HOLD_ATTACK_MS && CL_TouchHandleHoldAttack(pos)) return 0;
             }
-            /* Long-press is attack-move (RA2 forced-fire muscle memory):
-             * hold still on the ground or a target with units selected and
-             * they advance fighting everything on the way. A short tap
-             * stays move/attack/select as before. */
-            if (slot == 0 && touch_pan.pointer_down && !touch_pan.gesture &&
-                !touch_pan.first_moved && !touch_pan.pointer_on_ui &&
-                !cl.cursorEntity && cl.selection.num_selected &&
-                CL_GameplayInputReady() &&
-                (uint32_t)(finger->timestamp - touch_pan.first_down_ms) >= 500u) {
-                uint32_t entnum;
-                vec3_t point;
-                touch_pan.pointer_down = false;
-                touch_pan.count = 0;
-                input.select = false;
-                cl.selection.in_progress = false;
-                MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-                SZ_Printf(&cls.netchan.message, "button CmdAttack");
-                if (CL_TraceClick(pos.x, pos.y, &entnum)) {
-                    bool const ground = re.TraceLocation(&cl.viewDef, pos.x, pos.y, &point);
-                    MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-                    if (ground)
-                        SZ_Printf(&cls.netchan.message, "select %d at %d %d",
-                                  entnum, (int)point.x, (int)point.y);
-                    else
-                        SZ_Printf(&cls.netchan.message, "select %d", entnum);
-                } else if (re.TraceLocation(&cl.viewDef, pos.x, pos.y, &point)) {
-                    MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-                    SZ_Printf(&cls.netchan.message, "point %d %d", (int)point.x, (int)point.y);
-                }
-                return 0;
-            }
+#endif
             bool release = slot == 0 && touch_pan.pointer_down;
             touch_pan.id[slot] = touch_pan.id[touch_pan.count - 1];
             touch_pan.pos[slot] = touch_pan.pos[touch_pan.count - 1];
@@ -2234,21 +2148,20 @@ static uint32_t CL_TouchFingerEvent(SDL_TouchFingerEvent const *finger, SDL_Even
                 return 1;
             }
             if (right_tap) {
-                /* Two-finger tap deselects (touch scheme: one tap selects
-                 * or orders, two fingers clear the selection). */
+#if defined(__IPHONEOS__)
                 (void)tap;
-                touch_deselected_count = 0;
-                FOR_LOOP(i, cl.selection.num_selected)
-                    if (touch_deselected_count < 64)
-                        touch_deselected_nums[touch_deselected_count++] =
-                            cl.selection.entity_nums[i];
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
                 SZ_Printf(&cls.netchan.message, "select 0");
                 cl.selection.num_selected = 0;
-                touch_deselect_until_ms = SDL_GetTicks() + 1000;
-                FOR_LOOP(i, cl.viewDef.num_entities)
-                    cl.viewDef.entities[i].flags &= ~RF_SELECTED;
                 return 0;
+#else
+                pointer[0] = (SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN,
+                    .timestamp = finger->timestamp, .which = SDL_TOUCH_MOUSEID,
+                    .button = SDL_BUTTON_RIGHT, .x = (int)tap.x, .y = (int)tap.y } };
+                pointer[1] = pointer[0];
+                pointer[1].button.type = SDL_MOUSEBUTTONUP;
+                return 2;
+#endif
             }
             return 0;
         }
@@ -2256,55 +2169,8 @@ static uint32_t CL_TouchFingerEvent(SDL_TouchFingerEvent const *finger, SDL_Even
     return 0;
 }
 
-
-/* Touch control-group menu, in the spirit of Milan's RA2 port: a chip at
- * the left edge (mid-height) expands into groups 1-9 sliding down, then
- * retracts on autohide leaving the chip with the selected group and its
- * unit count. Tap a number to select the group (tap again to center the
- * camera, as the game already does), hold a number to assign the current
- * selection to it. Empty groups are dimmed. Warcraft III styling: dark
- * stone panel, rivets, blue buttons, gold trim. iOS only; desktop keeps
- * the keyboard. */
 #if defined(__IPHONEOS__)
-#define TOUCH_GROUP_HOLD_MS 450u
-#define TOUCH_GROUP_AUTOHIDE_MS 4000u
-static struct {
-    bool expanded;
-    uint32_t expand_start_ms, last_interact_ms;
-    int selected; /* 1-9, 0 none */
-    int pending;  /* -2 chip, 1-9 group, 0 none */
-    SDL_FingerID pending_id;
-    uint32_t pending_down_ms;
-} touch_groups;
-
-static void CL_TouchGroupGeometry(size2_t win, rect_t *chip, float *button_h) {
-    float const size = MIN(win.width, win.height) * 0.068f;
-    *chip = MAKE(rect_t, 6, win.height * 0.30f, size, size);
-    *button_h = size * 0.82f;
-}
-
-static int CL_TouchGroupHit(vec2_t pos) {
-    size2_t win = re.GetWindowSize();
-    rect_t chip;
-    float button_h;
-    if (!CL_GameplayInputReady() || win.width <= 0) return 0;
-    CL_TouchGroupGeometry(win, &chip, &button_h);
-    if (pos.x >= chip.x && pos.x <= chip.x + chip.w &&
-        pos.y >= chip.y && pos.y <= chip.y + chip.h) return -2;
-    if (pos.x >= chip.x && pos.x <= chip.x + chip.w &&
-        pos.y >= chip.y - chip.h - 8 && pos.y <= chip.y - 8) return -3; /* home */
-    if (!touch_groups.expanded) return 0;
-    FOR_LOOP(i, 9) {
-        float y = chip.y + chip.h + 6 + i * (button_h + 4);
-        if (pos.x >= chip.x && pos.x <= chip.x + chip.w &&
-            pos.y >= y && pos.y <= y + button_h) return (int)i + 1;
-    }
-    return 0;
-}
-
-static void CL_TouchGroupFill(rect_t r, uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha) {
-    /* Geometry here is window pixels (touch space); DrawFill speaks the
-     * authored UI canvas, so convert or the rect lands off-scene. */
+static void CL_TouchFillRect(rect_t r, uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha) {
     uiCanvas_t const *canvas = CL_Canvas();
     size2_t win = re.GetWindowSize();
     if (win.width <= 0 || win.height <= 0) return;
@@ -2316,206 +2182,32 @@ static void CL_TouchGroupFill(rect_t r, uint8_t red, uint8_t green, uint8_t blue
     re.DrawFill(&ui, MAKE(color32_t, red, green, blue, alpha));
 }
 
-static texture_t const *CL_TouchGroupIcon(cstring_t name) {
-    static struct { cstring_t name; texture_t const *texture; bool tried; } cache[16];
-    FOR_LOOP(i, 16) {
-        if (cache[i].name && !strcmp(cache[i].name, name)) return cache[i].texture;
-        if (!cache[i].name) {
-            char path[128];
-            snprintf(path, sizeof(path), "ReplaceableTextures\\CommandButtons\\%s.blp", name);
-            cache[i].name = name;
-            cache[i].texture = re.LoadTexture(path);
-            cache[i].tried = true;
-            return cache[i].texture;
-        }
-    }
-    return NULL;
-}
-
-static void CL_TouchGroupDrawIcon(rect_t r, cstring_t name) {
-    texture_t const *icon = CL_TouchGroupIcon(name);
-    uiCanvas_t const *canvas = CL_Canvas();
+void CL_DrawTouchFeedback(void) {
     size2_t win = re.GetWindowSize();
-    if (!icon || win.width <= 0) return;
-    rect_t ui = MAKE(rect_t,
-                     canvas->scene.x + r.x / win.width * canvas->scene.w,
-                     canvas->scene.y + r.y / win.height * canvas->scene.h,
-                     r.w / win.width * canvas->scene.w,
-                     r.h / win.height * canvas->scene.h);
-    re.DrawImage(icon, &ui, NULL, COLOR32_WHITE);
-}
-
-static void CL_TouchGroupButtonIcon(rect_t r, cstring_t label, float label_scale,
-                                    uint32_t count, bool highlighted, bool dimmed,
-                                    cstring_t icon);
-static void CL_TouchGroupButton(rect_t r, cstring_t label, float label_scale,
-                                uint32_t count, bool highlighted, bool dimmed) {
-    CL_TouchGroupButtonIcon(r, label, label_scale, count, highlighted, dimmed, NULL);
-}
-
-static void CL_TouchGroupButtonIcon(rect_t r, cstring_t label, float label_scale,
-                                    uint32_t count, bool highlighted, bool dimmed,
-                                    cstring_t icon) {
-    /* Warcraft III command-button styling, drawn in layers: outer stone
-     * slab with a bevel, gold corner brackets, a deep blue face lit from
-     * above with a glass sheen, rivets, and the numeral carved with a
-     * dark shadow under a pale face. */
-    CL_TouchGroupFill(MAKE(rect_t, r.x + 2, r.y + 3, r.w, r.h), 0, 0, 0, 140); /* drop shadow */
-    CL_TouchGroupFill(r, 22, 23, 30, 245);                                     /* stone slab */
-    CL_TouchGroupFill(MAKE(rect_t, r.x, r.y, r.w, 3), 105, 108, 122, 255);     /* bevel light */
-    CL_TouchGroupFill(MAKE(rect_t, r.x, r.y, 3, r.h), 78, 81, 95, 255);
-    CL_TouchGroupFill(MAKE(rect_t, r.x, r.y + r.h - 3, r.w, 3), 8, 8, 12, 255);
-    CL_TouchGroupFill(MAKE(rect_t, r.x + r.w - 3, r.y, 3, r.h), 8, 8, 12, 255);
-    rect_t face = MAKE(rect_t, r.x + 5, r.y + 5, r.w - 10, r.h - 10);
-    FOR_LOOP(i, 8) { /* blue gradient, bright at the top */
-        float t = i / 7.0f;
-        CL_TouchGroupFill(MAKE(rect_t, face.x, face.y + face.h * i / 8.0f,
-                               face.w, face.h / 8.0f + 1),
-                          (uint8_t)(28 - 20 * t), (uint8_t)(62 - 44 * t),
-                          (uint8_t)(215 - 105 * t), 255);
-    }
-    CL_TouchGroupFill(MAKE(rect_t, face.x, face.y, face.w, face.h * 0.30f),
-                      190, 215, 255, 46); /* glass sheen */
-    CL_TouchGroupFill(MAKE(rect_t, face.x, face.y + face.h - 2, face.w, 2),
-                      120, 170, 255, 120); /* lower rim light */
-    /* Gold corner brackets. */
-    uint8_t gr = highlighted ? 255 : 196, gg = highlighted ? 214 : 156, gb = highlighted ? 92 : 62;
-    float arm = MIN(r.w, r.h) * 0.30f;
-    FOR_LOOP(i, 4) {
-        float cx = (i & 1) ? r.x + r.w - arm - 1 : r.x + 1;
-        float cy = (i & 2) ? r.y + r.h - 4 : r.y + 1;
-        CL_TouchGroupFill(MAKE(rect_t, cx, cy, arm, 3), gr, gg, gb, 255);
-        float vx = (i & 1) ? r.x + r.w - 4 : r.x + 1;
-        float vy = (i & 2) ? r.y + r.h - arm - 1 : r.y + 1;
-        CL_TouchGroupFill(MAKE(rect_t, vx, vy, 3, arm), gr, gg, gb, 255);
-        float rx = (i & 1) ? r.x + r.w - 8 : r.x + 4;
-        float ry = (i & 2) ? r.y + r.h - 8 : r.y + 4;
-        CL_TouchGroupFill(MAKE(rect_t, rx, ry, 4, 4), 170, 176, 190, 255);
-        CL_TouchGroupFill(MAKE(rect_t, rx + 1, ry + 1, 2, 2), 60, 63, 74, 255);
-    }
-    if (icon) CL_TouchGroupDrawIcon(face, icon);
-    if (highlighted) /* warm inner glow when selected/expanded */
-        CL_TouchGroupFill(face, 255, 190, 70, 42);
-    if (icon) label_scale = MIN(label_scale, 1.5f);
-    float text_w = strlen(label) * 8.0f * label_scale;
-    float text_x = icon ? r.x + 7 : r.x + (r.w - text_w) * 0.5f;
-    float text_y = icon ? r.y + r.h - 8.0f * label_scale - 6
-                        : r.y + (r.h - 8.0f * label_scale) * 0.5f;
-    if (icon && *label)
-        CL_TouchGroupFill(MAKE(rect_t, text_x - 3, text_y - 2, text_w + 6,
-                               8.0f * label_scale + 4), 0, 0, 0, 165);
-    FOR_LOOP(pass, 2) {
-        if (!pass) /* carved shadow */
-            CL_TouchGroupFill(MAKE(rect_t, text_x - 2, text_y + 2, text_w + 4,
-                                   8.0f * label_scale), 0, 0, 40, 110);
-        else
-            FOR_LOOP(i, strlen(label))
-                re.DrawCharScaled(text_x + i * 8.0f * label_scale, text_y, label[i], label_scale);
-    }
-    if (count) {
-        char badge[8];
-        snprintf(badge, sizeof(badge), "%u", count);
-        float badge_w = strlen(badge) * 8.0f * 1.4f + 8;
-        rect_t badge_rect = MAKE(rect_t, r.x + r.w - badge_w - 1, r.y + r.h - 16, badge_w, 15);
-        CL_TouchGroupFill(MAKE(rect_t, badge_rect.x + 1, badge_rect.y + 2,
-                               badge_rect.w, badge_rect.h), 0, 0, 0, 140);
-        CL_TouchGroupFill(badge_rect, 146, 108, 38, 255);
-        CL_TouchGroupFill(MAKE(rect_t, badge_rect.x, badge_rect.y, badge_rect.w, 2),
-                          255, 220, 130, 255);
-        CL_TouchGroupFill(MAKE(rect_t, badge_rect.x + 2, badge_rect.y + 2,
-                               badge_rect.w - 4, badge_rect.h - 4), 196, 152, 62, 255);
-        FOR_LOOP(i, strlen(badge))
-            re.DrawCharScaled(badge_rect.x + 4 + i * 8.0f * 1.4f, badge_rect.y + 2, badge[i], 1.4f);
-    }
-    if (dimmed) CL_TouchGroupFill(r, 4, 4, 10, 155);
-}
-
-/* Runs before the world renders: clearing RF_SELECTED after the draw
- * (as the overlay pass does) makes the ring blink every other frame. */
-void CL_TouchPreRender(void) {}
-
-void CL_DrawTouchGroups(void) {
-    size2_t win = re.GetWindowSize();
-    rect_t chip;
-    float button_h;
     uint32_t now = SDL_GetTicks();
     if (!CL_GameplayInputReady() || win.width <= 0) return;
-    /* Server updates can re-add RF_SELECTED for a beat after a local
-     * deselect, making the ring flicker back; hold it off briefly. */
-    /* Cursor starts dead centre, not parked in the top-left corner;
-     * also re-centre if a system overlay reset it to 0,0. */
+    /* Keep the cursor centred on iOS instead of parked at (0, 0). */
     if (mouse.origin.x <= 0 && mouse.origin.y <= 0)
         mouse.origin = (vec2_t){ win.width * 0.5f, win.height * 0.5f };
-    /* Attack-move armed: once the hold crosses the threshold a red ring
-     * and crosshair pulse under the finger until release sends it. */
-    if (touch_hold.active && (uint32_t)(now - touch_hold.down_ms) >= 500u) {
+    if (touch_hold.active && (uint32_t)(now - touch_hold.down_ms) >= TOUCH_HOLD_ATTACK_MS) {
         float pulse = 1.0f + 0.12f * sinf(now * 0.012f);
         float radius = MIN(win.width, win.height) * 0.045f * pulse;
         FOR_LOOP(i, 24) {
             float angle = i * (3.14159265f * 2.0f / 24.0f);
             float x = touch_hold.pos.x + cosf(angle) * radius;
             float y = touch_hold.pos.y + sinf(angle) * radius;
-            CL_TouchGroupFill(MAKE(rect_t, x - 3, y - 3, 6, 6), 235, 40, 30, 255);
+            CL_TouchFillRect(MAKE(rect_t, x - 3, y - 3, 6, 6), 235, 40, 30, 255);
         }
-        CL_TouchGroupFill(MAKE(rect_t, touch_hold.pos.x - radius * 0.55f,
-                               touch_hold.pos.y - 2, radius * 1.1f, 4), 235, 40, 30, 230);
-        CL_TouchGroupFill(MAKE(rect_t, touch_hold.pos.x - 2,
-                               touch_hold.pos.y - radius * 0.55f, 4, radius * 1.1f),
-                          235, 40, 30, 230);
-        CL_TouchGroupFill(MAKE(rect_t, touch_hold.pos.x - 4, touch_hold.pos.y - 4, 8, 8),
-                          255, 210, 80, 255);
+        CL_TouchFillRect(MAKE(rect_t, touch_hold.pos.x - radius * 0.55f,
+                              touch_hold.pos.y - 2, radius * 1.1f, 4), 235, 40, 30, 230);
+        CL_TouchFillRect(MAKE(rect_t, touch_hold.pos.x - 2,
+                              touch_hold.pos.y - radius * 0.55f, 4, radius * 1.1f),
+                         235, 40, 30, 230);
+        CL_TouchFillRect(MAKE(rect_t, touch_hold.pos.x - 4, touch_hold.pos.y - 4, 8, 8),
+                         255, 210, 80, 255);
     }
-    (void)chip; (void)button_h; (void)now;
-}
-static bool CL_TouchGroupFinger(SDL_TouchFingerEvent const *finger) {
-    size2_t win = re.GetWindowSize();
-    vec2_t pos = { finger->x * win.width, finger->y * win.height };
-    if (finger->type == SDL_FINGERDOWN && !touch_pan.count && !touch_groups.pending) {
-        int hit = CL_TouchGroupHit(pos);
-        if (!hit) return false;
-        touch_groups.pending = hit;
-        touch_groups.pending_id = finger->fingerId;
-        touch_groups.pending_down_ms = finger->timestamp;
-        touch_groups.last_interact_ms = SDL_GetTicks();
-        return true;
-    }
-    if (!touch_groups.pending || finger->fingerId != touch_groups.pending_id) return false;
-    if (finger->type == SDL_FINGERMOTION) return true;
-    if (finger->type != SDL_FINGERUP) return false;
-    int pending = touch_groups.pending;
-    bool hold = (uint32_t)(finger->timestamp - touch_groups.pending_down_ms) >= TOUCH_GROUP_HOLD_MS;
-    touch_groups.pending = 0;
-    touch_groups.last_interact_ms = SDL_GetTicks();
-    if (pending == -3) {
-        Cmd_ExecuteString("cmd gamepadbase");
-        return true;
-    }
-    if (pending == -2) {
-        if (hold && touch_groups.selected >= 1 && touch_groups.selected <= 9) {
-            char command[32];
-            snprintf(command, sizeof(command), "group assign %d", touch_groups.selected);
-            Cmd_ExecuteString(command);
-        } else {
-            touch_groups.expanded = !touch_groups.expanded;
-            touch_groups.expand_start_ms = SDL_GetTicks();
-        }
-        return true;
-    }
-    char command[32];
-    snprintf(command, sizeof(command), hold ? "group assign %d" : "group %d", pending);
-    Cmd_ExecuteString(command);
-    touch_groups.selected = pending;
-    return true;
-}
-#else
-void CL_TouchPreRender(void) {}
-void CL_DrawTouchGroups(void) {}
-static bool CL_TouchGroupFinger(SDL_TouchFingerEvent const *finger) {
-    (void)finger;
-    return false;
 }
 #endif
-
 
 void CL_TouchGroupTap(int group) {
     char command[32];
@@ -2530,10 +2222,12 @@ void CL_TouchGroupAssign(int group) {
     Cmd_ExecuteString(command);
 }
 void CL_TouchHomeTap(void) {
-    if (CL_GameplayInputReady()) Cmd_ExecuteString("cmd gamepadbase");
+    cstring_t const action = Cvar_String("cl_touch_home_action", "");
+    if (CL_GameplayInputReady() && action[0]) Cmd_ExecuteString(action);
 }
 void CL_TouchTabTap(void) {
-    if (CL_GameplayInputReady()) Cmd_ExecuteString("cmd cyclesubgroup");
+    cstring_t const action = Cvar_String("cl_touch_tab_action", "");
+    if (CL_GameplayInputReady() && action[0]) Cmd_ExecuteString(action);
 }
 int CL_TouchGroupCount(int group) {
     if (group < 1 || group > 9) return 0;
@@ -3487,18 +3181,19 @@ void IN_SelectUp(void) {
     cl.selection.in_progress = false;
     uint32_t entnum;
     vec3_t point;
-    /* A finger tap drifts tens of pixels on a retina iPad; the mouse
-     * click threshold would turn every tap into an empty box select.
-     * Building placement is a hold-drag-release, so it is a click at
-     * the release point however far the drag travelled. */
+    /* A finger tap drifts more than a mouse click; keep mouse clicks at 10 px
+     * and allow touch building placement to finish at the release point. */
+    bool const from_touch = input.touch_pointer;
     bool const location_target =
         (cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_LOCATION_POINT) != 0;
-    if (location_target ||
-        fabs(r.w)+fabs(r.h) < (touch_pan.count || touch_hold.down_ms ? 64 : 10)) {
+    if ((from_touch && location_target) ||
+        fabs(r.w) + fabs(r.h) < (from_touch ? 64 : 10)) {
         SDL_Keymod const mods = SDL_GetModState();
         bool const queue = (mods & (KMOD_LSHIFT | KMOD_RSHIFT)) != 0;
         if (location_target) {
-            if (CL_PlacementPoint(mouse.origin.x, mouse.origin.y, &point)) {
+            float const px = from_touch ? mouse.origin.x : r.x;
+            float const py = from_touch ? mouse.origin.y : r.y;
+            if (CL_PlacementPoint(px, py, &point)) {
                 CL_ResetSelectClickChain();
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
                 SZ_Printf(&cls.netchan.message, "point %d %d%s", (int)point.x, (int)point.y, CL_HeldOrderWords());
@@ -3508,9 +3203,8 @@ void IN_SelectUp(void) {
             return;
         }
         bool traced = CL_TraceClick(r.x, r.y, &entnum);
-        if (!traced && cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS]) {
-            /* Spell targeting: a finger covers the target and drifts, so
-             * accept the nearest entity around the tap. */
+        if (!traced && from_touch && cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS]) {
+            /* Touch spell targeting: accept the nearest entity around the tap. */
             static float const offsets[][2] = {
                 { 0, -28 }, { 0, 28 }, { -28, 0 }, { 28, 0 },
                 { -20, -20 }, { 20, -20 }, { -20, 20 }, { 20, 20 },
@@ -5456,7 +5150,7 @@ static void CL_TestPushFinger(uint32_t type, SDL_FingerID id, float x, float y, 
     T_EQ(SDL_PushEvent(&event), 1);
 }
 
-TEST(client_input, two_finger_tap_deselects) {
+TEST(client_input, two_finger_tap_sends_right_click) {
     struct client_state *old_cl = MemAlloc(sizeof(cl));
     struct client_static old_cls = cls;
     refExport_t old_re = re;
@@ -5511,9 +5205,9 @@ TEST(client_input, two_finger_tap_deselects) {
     T_ASSERT(!touch_pan.gesture && !touch_pan.count && !input.select && !smart_click_active);
     T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
     MSG_ReadString(&cls.netchan.message, command);
-    T_STREQ(command, "select 0");
+    T_STREQ(command, "smart 7 512 384");
     T_EQ(cls.netchan.message.readcount, cls.netchan.message.cursize);
-    T_FEQ(mouse.origin.x, 410, 1.0f);
+    T_FEQ(mouse.origin.x, 512, 0.1f);
     T_FEQ(mouse.origin.y, 384, 0.1f);
 
     /* The other finger-up order produces exactly the same single click. */
@@ -5525,7 +5219,7 @@ TEST(client_input, two_finger_tap_deselects) {
     CL_Input();
     T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
     MSG_ReadString(&cls.netchan.message, command);
-    T_STREQ(command, "select 0");
+    T_STREQ(command, "smart 7 512 384");
     T_EQ(cls.netchan.message.readcount, cls.netchan.message.cursize);
 
     /* A long stationary two-finger hold cannot accidentally right-click. */
